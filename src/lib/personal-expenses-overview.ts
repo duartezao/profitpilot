@@ -4,10 +4,15 @@ import {
   type PeriodDateKeys,
 } from "@/lib/period-date-keys";
 
+export const PERSONAL_EXPENSE_SHARED_ID = "__shared__";
+export const PERSONAL_EXPENSE_SHARED_LABEL = "Ambos (os 2)";
+
 export type PersonalExpenseRow = {
   id: string;
-  userId: string;
+  userId: string | null;
+  isShared: boolean;
   userName: string;
+  createdBy: string | null;
   dateKey: string;
   description: string;
   amount: number;
@@ -36,12 +41,31 @@ export type PersonalExpensePersonSummary = {
   entryCount: number;
 };
 
+export type PersonalExpenseSharedSummary = {
+  label: string;
+  totalBase: number;
+  totalFmt: string;
+  /** % do lucro líquido da empresa no período (null se lucro ≤ 0). */
+  pctOfProfit: number | null;
+  pctOfProfitFmt: string;
+  /** % do total pessoal (individuais + partilhadas) no período. */
+  shareOfPersonal: number | null;
+  shareOfPersonalFmt: string;
+  /** Valor dividido pelo nº de sócios (para referência). */
+  perPersonBase: number;
+  perPersonFmt: string;
+  /** 0–100 na mesma escala das barras por pessoa. */
+  barPct: number;
+  entryCount: number;
+};
+
 export type PersonalExpenseOverview = {
   totalBase: number;
   totalFmt: string;
   pctOfProfit: number | null;
   pctOfProfitFmt: string;
   byPerson: PersonalExpensePersonSummary[];
+  shared: PersonalExpenseSharedSummary;
   periodLabel: string;
   companyProfit: number;
   companyProfitFmt: string;
@@ -183,7 +207,15 @@ export function buildPersonalExpenseOverview(
     }
   }
 
+  let sharedTotalBase = 0;
+  let sharedEntryCount = 0;
+
   for (const r of inPeriod) {
+    if (r.isShared || !r.userId) {
+      sharedTotalBase += r.amountBase;
+      sharedEntryCount += 1;
+      continue;
+    }
     const cur = byUser.get(r.userId) ?? {
       userName: r.userName,
       totalBase: 0,
@@ -197,11 +229,17 @@ export function buildPersonalExpenseOverview(
 
   const money = (v: number) => formatCurrency(v, baseCurrency);
   const profitPositive = companyProfit > 0;
-  const totalBase = [...byUser.values()].reduce((s, v) => s + v.totalBase, 0);
+  const individualTotalBase = [...byUser.values()].reduce(
+    (s, v) => s + v.totalBase,
+    0,
+  );
+  const totalBase = individualTotalBase + sharedTotalBase;
   const personCount = Math.max(byUser.size, 1);
   const averagePerPerson = totalBase / personCount;
+  const individualAverage = individualTotalBase / personCount;
   const maxTotal = Math.max(
     0,
+    sharedTotalBase,
     ...[...byUser.values()].map((v) => v.totalBase),
   );
 
@@ -210,7 +248,7 @@ export function buildPersonalExpenseOverview(
       const pct = profitPositive ? (v.totalBase / companyProfit) * 100 : null;
       const share =
         totalBase > 0 ? (v.totalBase / totalBase) * 100 : null;
-      const vsAverage = v.totalBase - averagePerPerson;
+      const vsAverage = v.totalBase - individualAverage;
       return {
         userId,
         userName: v.userName,
@@ -231,6 +269,26 @@ export function buildPersonalExpenseOverview(
     })
     .sort((a, b) => b.totalBase - a.totalBase);
 
+  const sharedPctOfProfit = profitPositive
+    ? (sharedTotalBase / companyProfit) * 100
+    : null;
+  const sharedShare =
+    totalBase > 0 ? (sharedTotalBase / totalBase) * 100 : null;
+  const sharedPerPerson = sharedTotalBase / personCount;
+  const shared: PersonalExpenseSharedSummary = {
+    label: PERSONAL_EXPENSE_SHARED_LABEL,
+    totalBase: sharedTotalBase,
+    totalFmt: money(sharedTotalBase),
+    pctOfProfit: sharedPctOfProfit,
+    pctOfProfitFmt: pctFmt(sharedPctOfProfit),
+    shareOfPersonal: sharedShare,
+    shareOfPersonalFmt: pctFmt(sharedShare),
+    perPersonBase: sharedPerPerson,
+    perPersonFmt: money(sharedPerPerson),
+    barPct: maxTotal > 0 ? (sharedTotalBase / maxTotal) * 100 : 0,
+    entryCount: sharedEntryCount,
+  };
+
   const pctOfProfit = profitPositive
     ? (totalBase / companyProfit) * 100
     : null;
@@ -241,6 +299,7 @@ export function buildPersonalExpenseOverview(
     pctOfProfit,
     pctOfProfitFmt: pctFmt(pctOfProfit),
     byPerson,
+    shared,
     periodLabel: periodFilter.label,
     companyProfit,
     companyProfitFmt: money(companyProfit),

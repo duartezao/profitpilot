@@ -1528,11 +1528,12 @@ Métricas de funil Shopify (sessões, ATC, checkout, CVR) **persistidas e compri
 
 ## personal_expenses (despesas pessoais / sócios)
 
-> Tab **Pessoal** em `/financas` — tracking de gastos pessoais dos membros do workspace (sócios). Vista **semana** ou **mês** (selector de mês / navegação de semana, independente da topbar). Soma por pessoa, comparação entre sócios (barra + quota do grupo + vs média) e **% do lucro líquido da empresa** no intervalo escolhido (via snapshots `DailyMetric`). Edição inline + soft delete. **Não entram** no lucro da dashboard, P&L, gráfico, waterfall nem relatório. Quem regista edita/apaga os seus; owner/admin gerem todos.
+> Tab **Pessoal** em `/financas` — tracking de gastos pessoais dos membros do workspace (sócios), incluindo despesas **partilhadas pelos 2** (`Ambos (os 2)`). Vista **semana** ou **mês** (selector de mês / navegação de semana, independente da topbar). Soma por pessoa + **barra própria para despesas dos 2** na mesma escala, comparação entre sócios (barra + quota do total + vs média) e **% do lucro líquido da empresa** no intervalo escolhido (via snapshots `DailyMetric`). Edição inline + soft delete. **Não entram** no lucro da dashboard, P&L, gráfico, waterfall nem relatório. Quem regista edita/apaga os seus (e partilhados que criou); owner/admin gerem todos.
 
 * `_id`
 * `workspaceId`
-* `userId` (membro a quem pertence o gasto)
+* `userId` (membro a quem pertence o gasto; `null` quando partilhada pelos 2)
+* `isShared` (boolean — `true` quando a despesa pertence aos 2 sócios)
 * `dateKey` (dia YYYY-MM-DD)
 * `description`
 * `amount` / `currency` / `amountBase`

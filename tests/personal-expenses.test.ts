@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  PERSONAL_EXPENSE_SHARED_LABEL,
   buildPersonalExpenseOverview,
   resolvePersonalMonthRange,
   resolvePersonalWeekRange,
@@ -11,10 +12,17 @@ import {
 
 function row(
   partial: Partial<PersonalExpenseRow> &
-    Pick<PersonalExpenseRow, "userId" | "userName" | "dateKey" | "amountBase">,
+    Pick<PersonalExpenseRow, "dateKey" | "amountBase">,
 ): PersonalExpenseRow {
+  const isShared = partial.isShared ?? partial.userId === null;
   return {
     id: partial.id ?? "1",
+    userId: isShared ? null : (partial.userId ?? "a"),
+    isShared,
+    userName: isShared
+      ? PERSONAL_EXPENSE_SHARED_LABEL
+      : (partial.userName ?? "Ana"),
+    createdBy: partial.createdBy ?? "a",
     description: partial.description ?? "x",
     amount: partial.amount ?? partial.amountBase,
     amountFmt: "€0",
@@ -96,6 +104,101 @@ describe("buildPersonalExpenseOverview", () => {
     assert.equal(overview.byPerson[0]!.shareOfPersonal, 62.5);
     assert.equal(overview.byPerson[0]!.barPct, 100);
     assert.equal(overview.averagePerPerson, 200);
+    assert.equal(overview.shared.totalBase, 0);
+    assert.equal(overview.shared.entryCount, 0);
+    assert.equal(overview.shared.barPct, 0);
+  });
+
+  it("separa despesas dos 2 na barra própria sem distorcer vs média", () => {
+    const rows = [
+      row({
+        userId: "a",
+        userName: "Ana",
+        dateKey: "2026-11-05",
+        amountBase: 100,
+      }),
+      row({
+        userId: "b",
+        userName: "Bruno",
+        dateKey: "2026-11-12",
+        amountBase: 200,
+      }),
+      row({
+        id: "shared-1",
+        userId: null,
+        isShared: true,
+        dateKey: "2026-11-15",
+        amountBase: 300,
+      }),
+      row({
+        id: "shared-out",
+        userId: null,
+        isShared: true,
+        dateKey: "2026-10-20",
+        amountBase: 500,
+      }),
+    ];
+    const overview = buildPersonalExpenseOverview(
+      rows,
+      period,
+      1000,
+      "EUR",
+      [
+        { userId: "a", userName: "Ana" },
+        { userId: "b", userName: "Bruno" },
+      ],
+    );
+    assert.equal(overview.totalBase, 600);
+    assert.equal(overview.pctOfProfit, 60);
+    assert.equal(overview.personCount, 2);
+    assert.equal(overview.averagePerPerson, 300);
+
+    // Barra própria dos 2
+    assert.equal(overview.shared.totalBase, 300);
+    assert.equal(overview.shared.entryCount, 1);
+    assert.equal(overview.shared.shareOfPersonal, 50);
+    assert.equal(overview.shared.pctOfProfit, 30);
+    assert.equal(overview.shared.perPersonBase, 150);
+    assert.equal(overview.shared.barPct, 100);
+
+    // Barras individuais na mesma escala e vsAverage sem distorção
+    assert.equal(overview.byPerson.length, 2);
+    const bruno = overview.byPerson[0]!;
+    const ana = overview.byPerson[1]!;
+    assert.equal(bruno.userName, "Bruno");
+    assert.equal(bruno.vsAverage, 50);
+    assert.equal(Math.round(bruno.barPct * 10) / 10, 66.7);
+    assert.equal(ana.userName, "Ana");
+    assert.equal(ana.vsAverage, -50);
+    assert.equal(Math.round(ana.barPct * 10) / 10, 33.3);
+  });
+
+  it("funciona quando só existem despesas partilhadas", () => {
+    const rows = [
+      row({
+        userId: null,
+        isShared: true,
+        dateKey: "2026-11-08",
+        amountBase: 120,
+      }),
+    ];
+    const overview = buildPersonalExpenseOverview(
+      rows,
+      period,
+      600,
+      "EUR",
+      [
+        { userId: "a", userName: "Ana" },
+        { userId: "b", userName: "Bruno" },
+      ],
+    );
+    assert.equal(overview.totalBase, 120);
+    assert.equal(overview.averagePerPerson, 60);
+    assert.equal(overview.shared.totalBase, 120);
+    assert.equal(overview.shared.shareOfPersonal, 100);
+    assert.equal(overview.shared.barPct, 100);
+    assert.equal(overview.byPerson[0]!.vsAverage, 0);
+    assert.equal(overview.byPerson[1]!.vsAverage, 0);
   });
 
   it("% null quando lucro ≤ 0", () => {

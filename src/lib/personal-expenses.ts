@@ -12,6 +12,7 @@ import { storeQueryForUser } from "@/lib/store-scope";
 import type { StoreAccess } from "@/lib/store-access";
 import type { PersonalExpenseRow } from "@/lib/personal-expenses-overview";
 import {
+  PERSONAL_EXPENSE_SHARED_LABEL,
   listRecentMonthKeys,
   resolvePersonalMonthRange,
 } from "@/lib/personal-expenses-overview";
@@ -19,9 +20,12 @@ import {
 export type {
   PersonalExpenseRow,
   PersonalExpensePersonSummary,
+  PersonalExpenseSharedSummary,
   PersonalExpenseOverview,
 } from "@/lib/personal-expenses-overview";
 export {
+  PERSONAL_EXPENSE_SHARED_ID,
+  PERSONAL_EXPENSE_SHARED_LABEL,
   buildPersonalExpenseOverview,
   resolvePersonalWeekRange,
   resolvePersonalMonthRange,
@@ -55,13 +59,18 @@ export async function listPersonalExpenses(
     .lean();
 
   return rows.map((e) => {
-    const userId = String(e.userId);
+    const isShared = Boolean(e.isShared) || !e.userId;
+    const userId = isShared ? null : String(e.userId);
     const fmt = (v: number) => formatCurrency(v, e.currency ?? "EUR");
     const fmtBase = (v: number) => formatCurrency(v, baseCurrency);
     return {
       id: String(e._id),
       userId,
-      userName: userNames.get(userId) ?? "—",
+      isShared,
+      userName: isShared
+        ? PERSONAL_EXPENSE_SHARED_LABEL
+        : (userNames.get(userId!) ?? "—"),
+      createdBy: e.createdBy ? String(e.createdBy) : null,
       dateKey: e.dateKey,
       description: e.description,
       amount: e.amount,

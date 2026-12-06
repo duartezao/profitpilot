@@ -12,11 +12,17 @@ const PersonalExpenseSchema = new Schema(
       required: true,
       index: true,
     },
-    /** Membro a quem a despesa pertence. */
+    /** Membro a quem a despesa pertence (null quando é partilhada / dos 2). */
     userId: {
       type: Schema.Types.ObjectId,
       ref: "User",
-      required: true,
+      default: null,
+      index: true,
+    },
+    /** True quando a despesa pertence aos 2 sócios (barra própria). */
+    isShared: {
+      type: Boolean,
+      default: false,
       index: true,
     },
     dateKey: { type: String, required: true, index: true },

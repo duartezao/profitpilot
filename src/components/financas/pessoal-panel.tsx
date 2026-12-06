@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { ChevronLeft, ChevronRight, Pencil, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pencil, Trash2, Users, X } from "lucide-react";
 import {
   addPersonalExpenseAction,
   deletePersonalExpenseAction,
@@ -11,6 +11,8 @@ import {
 } from "@/app/(app)/financas/personal-expense-actions";
 import type { PersonalExpenseRow } from "@/lib/personal-expenses-overview";
 import {
+  PERSONAL_EXPENSE_SHARED_ID,
+  PERSONAL_EXPENSE_SHARED_LABEL,
   buildPersonalExpenseOverview,
   listRecentMonthKeys,
   resolvePersonalMonthRange,
@@ -112,6 +114,10 @@ export function PessoalPanel({
     () => entries.filter((e) => dateKeyInPeriod(e.dateKey, periodFilter)),
     [entries, periodFilter],
   );
+
+  const canEditEntry = (e: PersonalExpenseRow) =>
+    canManageAny ||
+    (e.isShared ? e.createdBy === currentUserId : e.userId === currentUserId);
 
   return (
     <div className="space-y-5">
@@ -257,6 +263,11 @@ export function PessoalPanel({
           <p className="text-[13px] font-medium text-muted-foreground">
             Média / sócio
           </p>
+          {overview.shared.totalBase > 0 && (
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              incl. partilhadas
+            </p>
+          )}
           <Sensitive
             title={overview.averagePerPersonFmt}
             className="mt-2 block text-xl font-semibold tabular-nums"
@@ -266,14 +277,14 @@ export function PessoalPanel({
         </div>
       </div>
 
-      {overview.byPerson.length > 0 && (
+      {(overview.byPerson.length > 0 || overview.shared.entryCount > 0) && (
         <div className="space-y-3">
           <div>
             <h3 className="text-[13px] font-medium text-muted-foreground">
               Comparação entre sócios
             </h3>
             <p className="text-xs text-muted-foreground">
-              Quota do gasto pessoal e diferença vs média do grupo.
+              Quota do gasto pessoal, despesas dos 2 e diferença vs média.
             </p>
           </div>
           <div className="space-y-3 rounded-[20px] border border-border p-4">
@@ -289,7 +300,7 @@ export function PessoalPanel({
                       {p.totalFmt}
                     </Sensitive>
                     <Sensitive className="text-xs text-muted-foreground tabular-nums">
-                      {p.shareOfPersonalFmt} do grupo
+                      {p.shareOfPersonalFmt} do total
                     </Sensitive>
                     <Sensitive
                       className={cn(
@@ -319,6 +330,51 @@ export function PessoalPanel({
                 </p>
               </div>
             ))}
+
+            <div
+              className={cn(
+                "space-y-1.5",
+                overview.byPerson.length > 0 && "border-t border-border pt-3",
+              )}
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="inline-flex items-center gap-1.5 text-sm font-medium">
+                  <Users className="h-3.5 w-3.5 text-muted-foreground" />
+                  {overview.shared.label}
+                </p>
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-right">
+                  <Sensitive className="text-sm font-semibold tabular-nums">
+                    {overview.shared.totalFmt}
+                  </Sensitive>
+                  <Sensitive className="text-xs text-muted-foreground tabular-nums">
+                    {overview.shared.shareOfPersonalFmt} do total
+                  </Sensitive>
+                  {overview.shared.totalBase > 0 && overview.personCount > 1 && (
+                    <Sensitive className="text-xs text-muted-foreground tabular-nums">
+                      {overview.shared.perPersonFmt} / sócio
+                    </Sensitive>
+                  )}
+                </div>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-accent transition-[width]"
+                  style={{
+                    width: `${Math.max(
+                      overview.shared.barPct,
+                      overview.shared.totalBase > 0 ? 4 : 0,
+                    )}%`,
+                  }}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {overview.shared.entryCount} registo
+                {overview.shared.entryCount === 1 ? "" : "s"}
+                {overview.shared.pctOfProfit != null
+                  ? ` · ${overview.shared.pctOfProfitFmt} do lucro empresa`
+                  : ""}
+              </p>
+            </div>
           </div>
         </div>
       )}
@@ -379,7 +435,7 @@ export function PessoalPanel({
                   <EntryRow
                     key={e.id}
                     entry={e}
-                    canEdit={e.userId === currentUserId || canManageAny}
+                    canEdit={canEditEntry(e)}
                     members={members}
                     currentUserId={currentUserId}
                     canManageAny={canManageAny}
@@ -395,7 +451,7 @@ export function PessoalPanel({
               <EntryMobileCard
                 key={e.id}
                 entry={e}
-                canEdit={e.userId === currentUserId || canManageAny}
+                canEdit={canEditEntry(e)}
                 members={members}
                 currentUserId={currentUserId}
                 canManageAny={canManageAny}
@@ -432,6 +488,14 @@ function EntryFormFields({
     userId?: string;
   };
 }) {
+  const selectableMembers = canManageAny
+    ? members
+    : members.filter((m) => m.isSelf);
+  const memberChoices =
+    selectableMembers.length > 0
+      ? selectableMembers
+      : [{ userId: currentUserId, name: "Tu", isSelf: true }];
+
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <div className="sm:col-span-2">
@@ -493,32 +557,27 @@ function EntryFormFields({
           className={inputCls}
         />
       </div>
-      {canManageAny && members.length > 1 ? (
-        <div>
-          <label className={labelCls} htmlFor={`${idPrefix}-user`}>
-            Pessoa
-          </label>
-          <select
-            id={`${idPrefix}-user`}
-            name="userId"
-            defaultValue={defaults?.userId ?? currentUserId}
-            className={inputCls}
-          >
-            {members.map((m) => (
-              <option key={m.userId} value={m.userId}>
-                {m.name}
-                {m.isSelf ? " (tu)" : ""}
-              </option>
-            ))}
-          </select>
-        </div>
-      ) : (
-        <input
-          type="hidden"
+      <div>
+        <label className={labelCls} htmlFor={`${idPrefix}-user`}>
+          Pessoa
+        </label>
+        <select
+          id={`${idPrefix}-user`}
           name="userId"
-          value={defaults?.userId ?? currentUserId}
-        />
-      )}
+          defaultValue={defaults?.userId ?? currentUserId}
+          className={inputCls}
+        >
+          {memberChoices.map((m) => (
+            <option key={m.userId} value={m.userId}>
+              {m.name}
+              {m.isSelf ? " (tu)" : ""}
+            </option>
+          ))}
+          <option value={PERSONAL_EXPENSE_SHARED_ID}>
+            {PERSONAL_EXPENSE_SHARED_LABEL}
+          </option>
+        </select>
+      </div>
     </div>
   );
 }
@@ -582,7 +641,9 @@ function EntryEditForm({
           amount: entry.amount,
           currency: entry.currency,
           dateKey: entry.dateKey,
-          userId: entry.userId,
+          userId: entry.isShared
+            ? PERSONAL_EXPENSE_SHARED_ID
+            : (entry.userId ?? currentUserId),
         }}
       />
       <div className="flex flex-wrap gap-2">
@@ -631,7 +692,14 @@ function EntryRow({
           {entry.dateKey}
         </td>
         <td className="py-2.5 pr-3" data-sensitive>
-          {entry.userName}
+          {entry.isShared ? (
+            <span className="inline-flex items-center gap-1.5">
+              <Users className="h-3.5 w-3.5 text-muted-foreground" />
+              {entry.userName}
+            </span>
+          ) : (
+            entry.userName
+          )}
         </td>
         <td className="py-2.5 pr-3">{entry.description}</td>
         <td className="py-2.5 pr-3 text-right tabular-nums" data-sensitive>
@@ -708,7 +776,14 @@ function EntryMobileCard({
         <div className="min-w-0">
           <p className="text-sm font-medium">{entry.description}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            <span data-sensitive>{entry.userName}</span>
+            {entry.isShared ? (
+              <span className="inline-flex items-center gap-1" data-sensitive>
+                <Users className="h-3 w-3" />
+                {entry.userName}
+              </span>
+            ) : (
+              <span data-sensitive>{entry.userName}</span>
+            )}
             {" · "}
             <span className="tabular-nums">{entry.dateKey}</span>
           </p>

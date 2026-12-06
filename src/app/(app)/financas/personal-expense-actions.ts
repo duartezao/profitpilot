@@ -13,6 +13,7 @@ import { parseLocaleNumber } from "@/lib/parse-number";
 import { convertExpenseToBase } from "@/lib/expenses";
 import { isAdInputCurrency } from "@/lib/fx";
 import { isActiveWorkspaceMember } from "@/lib/members";
+import { PERSONAL_EXPENSE_SHARED_ID } from "@/lib/personal-expenses-overview";
 
 export type PersonalExpenseActionState = { ok?: boolean; error?: string };
 
@@ -52,13 +53,24 @@ export async function addPersonalExpenseAction(
     return { error: "Data inválida." };
   }
 
-  const targetUserId = d.userId || user.id;
+  const isShared = d.userId === PERSONAL_EXPENSE_SHARED_ID;
+  const targetUserId = isShared ? null : d.userId || user.id;
   const canAssignOther = ROLES_MANAGE_ANY.includes(user.role);
-  if (targetUserId !== user.id && !canAssignOther) {
-    return { error: "Só podes registar despesas a teu nome." };
-  }
-  if (!(await isActiveWorkspaceMember(user.workspaceId, targetUserId))) {
-    return { error: "Membro inválido ou inactivo." };
+  if (isShared) {
+    if (!(await isActiveWorkspaceMember(user.workspaceId, user.id))) {
+      return { error: "Membro inválido ou inactivo." };
+    }
+  } else {
+    if (targetUserId !== user.id && !canAssignOther) {
+      return { error: "Só podes registar despesas a teu nome ou partilhadas." };
+    }
+    if (
+      !targetUserId ||
+      !mongoose.isValidObjectId(targetUserId) ||
+      !(await isActiveWorkspaceMember(user.workspaceId, targetUserId))
+    ) {
+      return { error: "Membro inválido ou inactivo." };
+    }
   }
 
   await connectToDatabase();
@@ -75,7 +87,8 @@ export async function addPersonalExpenseAction(
 
   await PersonalExpense.create({
     workspaceId: new mongoose.Types.ObjectId(user.workspaceId),
-    userId: new mongoose.Types.ObjectId(targetUserId),
+    userId: targetUserId ? new mongoose.Types.ObjectId(targetUserId) : null,
+    isShared,
     dateKey: d.dateKey,
     description: d.description,
     amount: d.amount,
@@ -127,21 +140,39 @@ export async function updatePersonalExpenseAction(
   });
   if (!row) return { error: "Registo não encontrado." };
 
-  const isOwner = String(row.userId) === user.id;
+  const rowIsShared = Boolean(row.isShared) || !row.userId;
+  const isOwner = rowIsShared
+    ? Boolean(row.createdBy && String(row.createdBy) === user.id)
+    : String(row.userId) === user.id;
   const canManageAny = ROLES_MANAGE_ANY.includes(user.role);
   if (!isOwner && !canManageAny) {
     return { error: "Sem permissão para editar este registo." };
   }
 
-  let targetUserId = String(row.userId);
-  if (d.userId && d.userId !== targetUserId) {
-    if (!canManageAny) {
-      return { error: "Sem permissão para alterar a pessoa." };
+  const wantShared = d.userId === PERSONAL_EXPENSE_SHARED_ID;
+  let nextIsShared = rowIsShared;
+  let nextUserId: mongoose.Types.ObjectId | null = rowIsShared
+    ? null
+    : (row.userId ?? null);
+
+  if (wantShared) {
+    nextIsShared = true;
+    nextUserId = null;
+  } else if (d.userId) {
+    const currentOwnerId = rowIsShared ? null : String(row.userId);
+    if (d.userId !== currentOwnerId) {
+      if (d.userId !== user.id && !canManageAny) {
+        return { error: "Sem permissão para alterar a pessoa." };
+      }
+      if (
+        !mongoose.isValidObjectId(d.userId) ||
+        !(await isActiveWorkspaceMember(user.workspaceId, d.userId))
+      ) {
+        return { error: "Membro inválido ou inactivo." };
+      }
     }
-    if (!(await isActiveWorkspaceMember(user.workspaceId, d.userId))) {
-      return { error: "Membro inválido ou inactivo." };
-    }
-    targetUserId = d.userId;
+    nextIsShared = false;
+    nextUserId = new mongoose.Types.ObjectId(d.userId);
   }
 
   const ws = await Workspace.findById(user.workspaceId)
@@ -160,7 +191,8 @@ export async function updatePersonalExpenseAction(
   row.currency = d.currency;
   row.amountBase = amountBase;
   row.dateKey = d.dateKey;
-  row.userId = new mongoose.Types.ObjectId(targetUserId);
+  row.isShared = nextIsShared;
+  row.userId = nextUserId;
   await row.save();
 
   revalidatePath("/financas");
@@ -187,7 +219,10 @@ export async function deletePersonalExpenseAction(
   });
   if (!row) return { error: "Registo não encontrado." };
 
-  const isOwner = String(row.userId) === user.id;
+  const rowIsShared = Boolean(row.isShared) || !row.userId;
+  const isOwner = rowIsShared
+    ? Boolean(row.createdBy && String(row.createdBy) === user.id)
+    : String(row.userId) === user.id;
   const canManageAny = ROLES_MANAGE_ANY.includes(user.role);
   if (!isOwner && !canManageAny) {
     return { error: "Sem permissão para apagar este registo." };
