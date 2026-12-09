@@ -20,8 +20,6 @@ import {
   orderDateMatchInTimezone,
   resolvePeriodForStore,
 } from "@/lib/store-timezone";
-import { NON_ARCHIVED_STORE_FILTER } from "@/lib/store-scope";
-
 const UNKNOWN_COLLECTION_ID = "__none__";
 
 type PeriodSlice = Pick<ResolvedPeriod, "start" | "end" | "specificDates">;
@@ -151,7 +149,6 @@ export async function buildCollectionSalesReport(
     _id: storeId,
     workspaceId: wsId,
     deletedAt: null,
-    ...NON_ARCHIVED_STORE_FILTER,
   })
     .select("name currency ianaTimezone")
     .lean();
@@ -370,7 +367,6 @@ export async function buildCollectionMembershipRevenue(
     _id: storeId,
     workspaceId: wsId,
     deletedAt: null,
-    ...NON_ARCHIVED_STORE_FILTER,
   })
     .select("ianaTimezone")
     .lean();
@@ -516,7 +512,6 @@ export async function buildProductRevenue(
     _id: storeId,
     workspaceId: wsId,
     deletedAt: null,
-    ...NON_ARCHIVED_STORE_FILTER,
   })
     .select("ianaTimezone")
     .lean();

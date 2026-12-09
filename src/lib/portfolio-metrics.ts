@@ -24,7 +24,6 @@ import {
 import { buildStoreColorMap } from "@/lib/store-colors";
 import { Store } from "@/models/Store";
 import { resolveLastSyncedAtForStoreIds } from "@/lib/last-sync-at";
-import { NON_ARCHIVED_STORE_FILTER } from "@/lib/store-scope";
 
 export type SummaryWorkspace = {
   workspaceId: string;
@@ -256,7 +255,6 @@ export async function buildPortfolioSummary(
         Store.countDocuments({
           workspaceId: new mongoose.Types.ObjectId(workspaceId),
           deletedAt: null,
-          ...NON_ARCHIVED_STORE_FILTER,
         }),
       ]);
 
@@ -412,7 +410,6 @@ export async function buildPortfolioSummary(
     ? await Store.find({
         workspaceId: { $in: wsOids },
         deletedAt: null,
-        ...NON_ARCHIVED_STORE_FILTER,
       })
         .select("_id")
         .lean()

@@ -11,7 +11,7 @@ import {
   addDays,
   startOfDay,
 } from "@/lib/period";
-import { activeStoreQueryForUser } from "@/lib/store-scope";
+import { storeQueryForUser } from "@/lib/store-scope";
 import {
   canAccessStore,
   type StoreAccess,
@@ -61,7 +61,7 @@ export async function buildMonthlyGoalsProgress(
   const profitGoal = ws.targets?.monthlyProfitGoal ?? null;
   if (revenueGoal == null && profitGoal == null) return null;
 
-  const storeQuery = activeStoreQueryForUser({ workspaceId, storeAccess });
+  const storeQuery = storeQueryForUser({ workspaceId, storeAccess });
   if (storeId) {
     if (!canAccessStore(storeAccess, storeId)) return null;
     storeQuery._id = storeId;

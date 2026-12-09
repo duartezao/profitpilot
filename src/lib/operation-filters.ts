@@ -35,14 +35,24 @@ function parseKilledAt(
 }
 
 /**
+ * Matada explícita no pipeline (`operationStatus: killed`).
+ * Arquivada sem este campo NÃO conta como matada financeira — o histórico
+ * (revenue, COGS, lucro, …) continua no consolidado / YTD.
+ */
+export function isExplicitlyKilledStore(store: StoreWithOperation): boolean {
+  return normalizeStoreOperationStatus(store.operationStatus) === "killed";
+}
+
+/**
  * Recorta o período até ao fim do dia em que a loja foi matada.
  * null = período inteiro posterior à matança (sem contribuição).
+ * Só aplica a `operationStatus: killed` explícito — não a lojas só arquivadas.
  */
 export function clipSliceForKilledStore(
   store: StoreWithOperation,
   slice: PeriodSliceLike,
 ): PeriodSliceLike | null {
-  if (resolveStoreOperationStatus(store) !== "killed") return slice;
+  if (!isExplicitlyKilledStore(store)) return slice;
 
   const killedAt = parseKilledAt(store.operationKilledAt) ?? startOfDay(new Date());
   const killEnd = endOfDay(killedAt);
@@ -83,10 +93,7 @@ export function countKilledExcludedFromPeriod(
 ): number {
   let n = 0;
   for (const s of stores) {
-    if (
-      resolveStoreOperationStatus(s) === "killed" &&
-      clipSliceForKilledStore(s, slice) === null
-    ) {
+    if (isExplicitlyKilledStore(s) && clipSliceForKilledStore(s, slice) === null) {
       n++;
     }
   }
@@ -105,8 +112,11 @@ export function filterStoresForFinancialMetrics<T extends StoreWithOperation>(
   const included: T[] = [];
   let excludedKilled = 0;
   for (const s of stores) {
-    const op = resolveStoreOperationStatus(s);
-    if (op === "killed" && slice && clipSliceForKilledStore(s, slice) === null) {
+    if (
+      isExplicitlyKilledStore(s) &&
+      slice &&
+      clipSliceForKilledStore(s, slice) === null
+    ) {
       excludedKilled++;
       continue;
     }

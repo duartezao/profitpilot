@@ -76,13 +76,13 @@ import {
   canAccessStore,
   type StoreAccess,
 } from "@/lib/store-access";
-import { NON_ARCHIVED_STORE_FILTER } from "@/lib/store-scope";
 import type { CollectionReminder } from "@/lib/collection-schedule";
 import { listCollectionRemindersForWorkspace } from "@/lib/collection-operations";
 import {
   clipSliceForKilledStore,
   countKilledExcludedFromPeriod,
   filterStoresForFinancialMetrics,
+  isExplicitlyKilledStore,
   operationExclusionNote,
   resolveStoreOperationStatus,
   storesForFinancialConsolidated,
@@ -1732,10 +1732,7 @@ async function buildConsolidatedDailyProfitSeries(
         continue;
       }
 
-      if (
-        resolveStoreOperationStatus(storeRef) === "killed" &&
-        storeRef.operationKilledAt
-      ) {
+      if (isExplicitlyKilledStore(storeRef) && storeRef.operationKilledAt) {
         const killKey = formatDateInput(startOfDay(storeRef.operationKilledAt));
         if (dateKey > killKey) continue;
       }
@@ -2685,12 +2682,14 @@ export async function buildWorkspacePnl(
   const workspace = await Workspace.findById(wsId).lean();
   const currency = workspace?.baseCurrency ?? "EUR";
 
+  // Inclui arquivadas — histórico financeiro permanente (app.md).
   const stores = await Store.find({
     workspaceId: wsId,
     deletedAt: null,
-    ...NON_ARCHIVED_STORE_FILTER,
   })
-    .select("name importStartDate createdAt ianaTimezone cogsMode workspaceId")
+    .select(
+      "name importStartDate createdAt ianaTimezone cogsMode workspaceId status operationStatus operationKilledAt",
+    )
     .lean();
   if (stores.length === 0) return { ...empty, currency };
 
@@ -2720,7 +2719,13 @@ export async function buildWorkspacePnl(
   empty.periodLabel = period.label;
   const storeList = scoped ? [scoped] : accessibleStores;
 
-  const byStore = await aggregateStoreAggs(wsId, storeList, pnlSlice, storeTz);
+  const byStore = await aggregateStoreAggsWithKillClip(
+    wsId,
+    storeList,
+    pnlSlice,
+    aggregateStoreAggs,
+    storeTz,
+  );
 
   const adSpendByStore = new Map<string, number>();
   const cbByStore = await sumChargebacksByStore(
@@ -2978,10 +2983,10 @@ export async function buildWorkspaceSummary(
   const workspace = await Workspace.findById(wsId).lean();
   const currency = workspace?.baseCurrency ?? "EUR";
 
+  // Inclui arquivadas no consolidado / tabela Lojas (histórico permanente).
   const allStores = await Store.find({
     workspaceId: wsId,
     deletedAt: null,
-    ...NON_ARCHIVED_STORE_FILTER,
   })
     .select(
       "name shopDomain displayUrl paymentsBalance importStartDate createdAt analyticsSessionCountry analyticsSessionCountries ianaTimezone lastSessionMetricsError cogsMode cogsDayFromKey cogsModePriorToDayForce workspaceId operationStatus operationKilledAt status collectionTestCycleDays collectionReminderDaysBefore",
@@ -3065,7 +3070,7 @@ export async function buildWorkspaceSummary(
   let effectiveCurrentSlice = currentSlice;
   let effectivePrevSlice = prevSlice;
 
-  if (scoped && resolveStoreOperationStatus(scoped) === "killed") {
+  if (scoped && isExplicitlyKilledStore(scoped)) {
     const curClip = clipSliceForKilledStore(scoped, currentSlice);
     if (!curClip) {
       return {
@@ -3089,7 +3094,7 @@ export async function buildWorkspaceSummary(
     !scoped &&
     accessibleStores.some(
       (s) =>
-        resolveStoreOperationStatus(s) === "killed" &&
+        isExplicitlyKilledStore(s) &&
         clipSliceForKilledStore(s, currentSlice) !== null,
     );
 
@@ -3100,7 +3105,7 @@ export async function buildWorkspaceSummary(
    */
   const chartSlice: PeriodSlice = effectiveCurrentSlice;
   let effectiveChartSlice = chartSlice;
-  if (scoped && resolveStoreOperationStatus(scoped) === "killed") {
+  if (scoped && isExplicitlyKilledStore(scoped)) {
     effectiveChartSlice =
       clipSliceForKilledStore(scoped, chartSlice) ?? chartSlice;
   }
@@ -3449,10 +3454,10 @@ export async function buildWorkspaceSummary(
     ? formatMissingCogsWarning(missingCogsCount, scopedCogsMode)
     : formatMissingCogsWarning(missingCogsCount);
 
-  // Tabela «Lojas»: pausadas só se tiveram revenue no período (ex. vista ano).
+  // Tabela «Lojas»: pausadas/arquivadas só se tiveram revenue no período (ex. vista ano).
   const summaryStores: SummaryStore[] = stores
     .filter((s) => {
-      if (s.status !== "paused") return true;
+      if (s.status !== "paused" && s.status !== "archived") return true;
       const a = byStore.get(String(s._id));
       return (a?.revenue ?? 0) > 0;
     })
@@ -4134,7 +4139,7 @@ export async function buildWorkspaceSummary(
           financialSplit.excludedKilled,
           hasKilledPartial,
         )
-      : scoped && resolveStoreOperationStatus(scoped) === "killed"
+      : scoped && isExplicitlyKilledStore(scoped)
         ? "Métricas desta loja só incluem dias até à data em que foi matada."
         : null,
     excludedWaiting: 0,
@@ -4191,7 +4196,6 @@ export async function buildStoreProductRanking(
     _id: storeId,
     workspaceId: wsId,
     deletedAt: null,
-    ...NON_ARCHIVED_STORE_FILTER,
   })
     .select("name currency ianaTimezone cogsMode")
     .lean();
@@ -4285,7 +4289,6 @@ export async function fetchStoreDayFinancials(
     _id: storeId,
     workspaceId: wsId,
     deletedAt: null,
-    ...NON_ARCHIVED_STORE_FILTER,
   })
     .select(
       "ianaTimezone analyticsSessionCountry analyticsSessionCountries cogsMode cogsDayFromKey cogsModePriorToDayForce",
@@ -4435,7 +4438,6 @@ export async function fetchStoreRangeFinancials(
     _id: storeId,
     workspaceId: wsId,
     deletedAt: null,
-    ...NON_ARCHIVED_STORE_FILTER,
   })
     .select(
       "ianaTimezone analyticsSessionCountry analyticsSessionCountries cogsMode cogsDayFromKey cogsModePriorToDayForce",
@@ -4642,7 +4644,6 @@ export async function loadStoreDailyOrderTotalsByDay(
     _id: storeId,
     workspaceId: wsId,
     deletedAt: null,
-    ...NON_ARCHIVED_STORE_FILTER,
   })
     .select(
       "ianaTimezone cogsMode cogsDayFromKey cogsModePriorToDayForce",

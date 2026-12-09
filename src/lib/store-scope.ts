@@ -11,7 +11,11 @@ import {
 
 type StoreQueryUser = Pick<CurrentUser, "workspaceId" | "storeAccess">;
 
-/** Lojas visíveis em seletores, dashboard e métricas (exclui arquivadas). */
+/**
+ * Lojas no selector / sync activo (exclui arquivadas).
+ * NÃO usar em KPIs, P&L, gráficos nem exportações — lojas arquivadas
+ * mantêm histórico financeiro completo no consolidado (ver app.md).
+ */
 export const NON_ARCHIVED_STORE_FILTER = {
   status: { $ne: "archived" as const },
 };
@@ -20,7 +24,7 @@ export function isArchivedStoreStatus(status: string | null | undefined): boolea
   return status === "archived";
 }
 
-/** Query base para `Store.find` respeitando o acesso do utilizador. */
+/** Query base para `Store.find` respeitando o acesso do utilizador (inclui arquivadas). */
 export function storeQueryForUser(
   user: StoreQueryUser,
   extra: Record<string, unknown> = {},
@@ -35,7 +39,7 @@ export function storeQueryForUser(
   return q;
 }
 
-/** Como `storeQueryForUser`, mas exclui lojas arquivadas (seletores e métricas). */
+/** Seletores, operação e sync — esconde arquivadas. Métricas usam `storeQueryForUser`. */
 export function activeStoreQueryForUser(
   user: StoreQueryUser,
   extra: Record<string, unknown> = {},

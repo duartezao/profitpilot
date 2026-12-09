@@ -36,7 +36,6 @@ import {
   appliesEuCategoryFees,
 } from "@/lib/eu-category-fees";
 import { canAccessStore, type StoreAccess } from "@/lib/store-access";
-import { NON_ARCHIVED_STORE_FILTER } from "@/lib/store-scope";
 import { sumManualCashByStores } from "@/lib/cash-entries";
 import { resolveLastSyncedAtForStoreIds } from "@/lib/last-sync-at";
 import { buildExternalGatewayTreasury } from "@/lib/external-gateway-treasury";
@@ -537,7 +536,6 @@ export async function buildWorkspaceTreasury(
   const storeQuery: Record<string, unknown> = {
     workspaceId: wsId,
     deletedAt: null,
-    ...NON_ARCHIVED_STORE_FILTER,
   };
   if (storeId) {
     if (!canAccessStore(storeAccess, storeId)) return empty;

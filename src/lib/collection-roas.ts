@@ -21,7 +21,6 @@ import {
   normalizeStoreTimezone,
   resolvePeriodForStore,
 } from "@/lib/store-timezone";
-import { NON_ARCHIVED_STORE_FILTER } from "@/lib/store-scope";
 import { syncAdCampaignLandingsForStore } from "@/lib/ad-campaign-landing-sync";
 import {
   extractCollectionHandlesFromUrls,
@@ -266,7 +265,6 @@ export async function buildCollectionRoasReport(
     _id: storeId,
     workspaceId: wsId,
     deletedAt: null,
-    ...NON_ARCHIVED_STORE_FILTER,
   })
     .select("name currency ianaTimezone displayUrl shopDomain")
     .lean();

@@ -1297,8 +1297,8 @@ Lucro após taxas =
 * `workspaceId`
 * `name`
 * `platform`
-* `status` (active / paused / archived). **Tabela «Lojas» (overview):** `paused` só aparece se tiver **revenue > 0** no período da topbar (ex. vista ano); sem vendas no intervalo continua oculta. Sync/KPIs consolidados mantêm a loja na agregação. Selector de loja continua a esconder `paused`.
-* `operationStatus` (running / waiting / killed — pipeline operacional; `null` = inferido de `status`)
+* `status` (active / paused / archived). **Tabela «Lojas» (overview):** `paused` / `archived` só aparecem se tiverem **revenue > 0** no período da topbar (ex. vista ano); sem vendas no intervalo continuam ocultas. **KPIs / P&L / gráficos / COGS / exportações** incluem sempre o histórico de lojas arquivadas no consolidado (revenue, lucro, COGS, ads, etc.). Selector de loja continua a esconder `paused` e `archived`.
+* `operationStatus` (running / waiting / killed — pipeline operacional; `null` = inferido de `status` só para UI de operação). **Métricas financeiras** só recortam com `operationStatus: killed` **explícito** + `operationKilledAt` — arquivar uma loja **não** apaga o histórico do YTD/períodos.
 * `operationKilledAt` (data em que passou a «matada» — métricas financeiras só até ao fim deste dia, inclusive; limpa-se ao sair de `killed`)
 * `collectionTestCycleDays` (dias por ciclo de teste de coleção; defeito 5)
 * `collectionReminderDaysBefore` (avisar N dias antes do fim/início; defeito 2)

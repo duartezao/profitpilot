@@ -25,7 +25,7 @@ import {
 import { connectToDatabase } from "@/lib/db";
 import { Store } from "@/models/Store";
 import { Workspace } from "@/models/Workspace";
-import { activeStoreQueryForUser } from "@/lib/store-scope";
+import { storeQueryForUser } from "@/lib/store-scope";
 import { canAccessStore } from "@/lib/store-access";
 
 export const AD_SPEND_LOOKBACK_DAYS = 60;
@@ -522,7 +522,7 @@ export async function listAdSpendForExport(
   await connectToDatabase();
 
   const store = await Store.findOne({
-    ...activeStoreQueryForUser(user),
+    ...storeQueryForUser(user),
     _id: storeId,
   })
     .select("name importStartDate createdAt")

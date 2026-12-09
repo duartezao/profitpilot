@@ -17,7 +17,7 @@ import { getStoreDisplayUrl } from "@/lib/store-display";
 import { parseDateInput, formatDateInput, addDays, startOfDay } from "@/lib/period";
 import { buildCollectionReportBlock } from "@/lib/collection-operations";
 import { buildProductReportBlock } from "@/lib/product-operations";
-import { assertStoreAccess, activeStoreQueryForUser, NON_ARCHIVED_STORE_FILTER } from "@/lib/store-scope";
+import { assertStoreAccess, activeStoreQueryForUser } from "@/lib/store-scope";
 import type { StoreAccess } from "@/lib/store-access";
 
 function fmtReportNumber(n: number): string {
@@ -266,7 +266,6 @@ export async function buildDailyReportText(opts: {
     _id: opts.storeId,
     workspaceId: opts.workspaceId,
     deletedAt: null,
-    ...NON_ARCHIVED_STORE_FILTER,
   })
     .select("name currency displayUrl shopDomain")
     .lean();
@@ -520,7 +519,6 @@ export async function buildWeeklyReportText(opts: {
     _id: opts.storeId,
     workspaceId: opts.workspaceId,
     deletedAt: null,
-    ...NON_ARCHIVED_STORE_FILTER,
   })
     .select("name currency displayUrl shopDomain")
     .lean();

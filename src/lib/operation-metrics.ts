@@ -3,7 +3,7 @@ import type mongoose from "mongoose";
 import { aggregateAdSpendForStores } from "@/lib/ad-spend";
 import {
   clipSliceForKilledStore,
-  resolveStoreOperationStatus,
+  isExplicitlyKilledStore,
   type PeriodSliceLike,
   type StoreWithOperation,
 } from "@/lib/operation-filters";
@@ -66,12 +66,11 @@ export async function aggregateStoreAggsWithKillClip(
       result.set(String(s._id), emptyAgg());
       continue;
     }
-    if (
-      resolveStoreOperationStatus(s) === "killed" ||
+    const sliceChanged =
       clipped.end.getTime() !== slice.end.getTime() ||
       clipped.start.getTime() !== slice.start.getTime() ||
-      clipped.specificDates?.length !== slice.specificDates?.length
-    ) {
+      clipped.specificDates?.length !== slice.specificDates?.length;
+    if (isExplicitlyKilledStore(s) || sliceChanged) {
       solo.push({ store: s, slice: clipped });
     } else {
       bulk.push(s);
