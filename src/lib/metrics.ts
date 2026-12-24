@@ -4254,6 +4254,8 @@ export type StoreDayFunnelByCountry = {
 
 export type StoreDayFinancials = {
   revenue: number;
+  /** Encomendas pagas no dia. */
+  orders?: number;
   cogs: number;
   refunds: number;
   shipping: number;
@@ -4402,6 +4404,7 @@ export async function fetchStoreDayFinancials(
 
   return {
     revenue: o.revenue,
+    orders: o.orders,
     cogs: o.cogs,
     refunds: o.refunds,
     shipping: o.shipping,

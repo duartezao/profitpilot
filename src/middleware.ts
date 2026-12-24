@@ -58,10 +58,12 @@ export function middleware(request: NextRequest) {
     return applySecurityHeaders(NextResponse.next());
   }
 
-  // Cron e webhooks — autenticação própria na route (HMAC / CRON_SECRET).
+  // Cron, webhooks e API v1 (OpenBot) — autenticação própria na route
+  // (HMAC / CRON_SECRET / OPENBOT_API_TOKEN).
   if (
     pathname.startsWith("/api/cron/") ||
-    pathname.startsWith("/api/webhooks/")
+    pathname.startsWith("/api/webhooks/") ||
+    pathname.startsWith("/api/v1/")
   ) {
     return applySecurityHeaders(NextResponse.next());
   }
