@@ -223,7 +223,7 @@ export function PesquisaClient({
             className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted"
           >
             <Globe2 className="h-4 w-4" />
-            Mapa competitors (Google Ads)
+            Google Competitors
           </Link>
         }
       />

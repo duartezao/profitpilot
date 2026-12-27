@@ -1,0 +1,263 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  companyKey,
+  extractLegalNames,
+  isGenericCompanyName,
+  matchName,
+  normalizeForMatch,
+  rankOwners,
+} from "@/lib/competitor-search/legal-names";
+import {
+  findLegalLinks,
+  htmlToText,
+  isPasswordPage,
+  sellsSomething,
+} from "@/lib/competitor-search/page-signals";
+import { Breaker, isRateLimited, Pace, retryAfterMs } from "@/lib/competitor-search/pace";
+import {
+  findAddressNearName,
+  resolveHeadquarters,
+  resolveMarket,
+} from "@/lib/competitor-search/places";
+import {
+  buildQueries,
+  classifySite,
+  findLeads,
+  isExcludedHost,
+  mergeHits,
+  parseSearchInput,
+  type SiteFacts,
+} from "@/lib/competitor-search/rules";
+import { isPublicAddress } from "@/lib/competitor-search/safe-fetch";
+
+const NAME = "Nordlicht Commerce LLC";
+const names = (t: string) => extractLegalNames(t).map((n) => n.name);
+
+describe("nomes legais", () => {
+  it("normaliza variantes para a mesma chave", () => {
+    assert.equal(companyKey("Nordlicht Commerce, L.L.C."), companyKey(NAME));
+    assert.equal(companyKey("Lumen B.V."), "LUMEN BV");
+    assert.equal(companyKey("Foo Limited"), companyKey("FOO Ltd."));
+  });
+
+  it("extrai só o nome, sem a frase à volta", () => {
+    assert.deepEqual(names("This website is operated by Nordlicht Commerce LLC."), [NAME]);
+    assert.deepEqual(names("THIS WEBSITE IS OPERATED BY NORDLICHT COMMERCE LLC"), ["NORDLICHT COMMERCE LLC"]);
+    assert.deepEqual(names("Eloise New York is a trade name of Cavaleirus LLC"), ["Cavaleirus LLC"]);
+    assert.deepEqual(names("© 2026 Lumen Trading B.V."), ["Lumen Trading B.V."]);
+    assert.deepEqual(names("Betreiber: Müller & Söhne GmbH"), ["Müller & Söhne GmbH"]);
+    assert.deepEqual(names("Empresa: Casa Azul Unipessoal Lda"), ["Casa Azul Unipessoal Lda"]);
+    assert.deepEqual(names("contact Acme, Inc. today"), ["Acme Inc."]);
+  });
+
+  it("ignora plataformas, nomes genéricos e texto promocional", () => {
+    assert.deepEqual(names("Shopify Inc. and PayPal (Europe) S.à r.l. and Klarna Bank AB and Google LLC"), []);
+    assert.deepEqual(names("EXTRA RABATT GRATIS VERSAND MIT DER POST AB"), []);
+    assert.deepEqual(names("Norway. WE WILL REVIEW YOUR OBJECTION AS SOON AS POSSIBLE"), []);
+    assert.deepEqual(names("Our Summer Limited Edition is here"), []);
+    assert.equal(isGenericCompanyName("INTERNATIONAL LIMITED"), true);
+    assert.equal(isGenericCompanyName(NAME), false);
+  });
+
+  it("distingue nome completo, parcial e ausente", () => {
+    const m = (t: string) => matchName(normalizeForMatch(t), NAME);
+    assert.equal(m("by NORDLICHT COMMERCE, L.L.C. in"), "full");
+    assert.equal(m("Nordlicht Commerce team"), "partial");
+    assert.equal(m("Nordlicht Commerces LLC"), "none");
+  });
+
+  it("o Impressum pesa mais do que a página inicial", () => {
+    const owners = rankOwners([
+      { kind: "home", url: "/", text: "Other Brand GmbH\nOther Brand GmbH" },
+      { kind: "impressum", url: "/impressum", text: "Nordlicht Commerce LLC\n30 N Gould St" },
+    ]);
+    assert.equal(owners[0]?.name, NAME);
+  });
+});
+
+describe("páginas", () => {
+  it("separa blocos para o nome não colar à morada", () => {
+    const text = htmlToText("<body><p>Nordlicht Commerce LLC</p><p>5830 E 2nd St</p><style>@media</style></body>");
+    assert.equal(text, "Nordlicht Commerce LLC\n5830 E 2nd St");
+  });
+
+  it("encontra páginas legais e ignora produtos e outros sites", () => {
+    const links = findLegalLinks(
+      '<a href="/pages/impressum">Impressum</a><a href="/products/legal-pad">x</a><a href="https://b.com/privacy">p</a><a href="/policies/refund-policy#x">r</a>',
+      "https://a.com/",
+    );
+    assert.deepEqual(links, [
+      { kind: "impressum", url: "https://a.com/pages/impressum" },
+      { kind: "refund", url: "https://a.com/policies/refund-policy" },
+    ]);
+  });
+
+  it("reconhece lojas e páginas com password", () => {
+    assert.equal(sellsSomething('<a href="/warenkorb">Korb</a>'), true);
+    assert.equal(sellsSomething('<link href="https://cdn.shopify.com/x.css">'), true);
+    assert.equal(sellsSomething("<p>Blog sobre carrinhos</p>"), false);
+    assert.equal(isPasswordPage("https://a.com/password", ""), true);
+    assert.equal(isPasswordPage("https://a.com/", "<p>olá</p>"), false);
+  });
+});
+
+describe("pesquisa", () => {
+  it("separa nomes de links", () => {
+    assert.deepEqual(parseSearchInput(" https://www.Loja.de/pages/x?y=1 "), { kind: "link", host: "loja.de", label: "loja.de" });
+    assert.equal(parseSearchInput("loja.co.uk")?.kind, "link");
+    assert.deepEqual(parseSearchInput('"Nordlicht Commerce LLC"'), { kind: "name", label: NAME });
+    assert.equal(parseSearchInput("Lumen B.V.")?.kind, "name");
+    assert.equal(parseSearchInput("ab"), null);
+  });
+
+  it("faz 4 pesquisas com o nome entre aspas", () => {
+    const q = buildQueries(NAME);
+    assert.equal(q.length, 4);
+    assert.ok(q.every((x) => x.startsWith(`"${NAME}"`)));
+  });
+
+  it("exclui redes sociais, marketplaces, registos, Estado e apps", () => {
+    for (const h of [
+      "facebook.com", "amazon.co.uk", "amazon.de", "opencorporates.com", "find-and-update.company-information.service.gov.uk",
+      "sec.gov", "economie.gouv.fr", "apps.apple.com", "play.google.com", "x.com",
+    ]) assert.equal(isExcludedHost(h), true, h);
+    for (const h of ["loja.de", "ottokar-mode.de", "amazonia-shop.com", "abc.myshopify.com", "officeshop.de", "maxx.com"]) {
+      assert.equal(isExcludedHost(h), false, h);
+    }
+  });
+
+  it("junta resultados por site e fica com o máximo de 24", () => {
+    const many = Array.from({ length: 40 }, (_, i) => ({ link: `https://loja${i}.de/`, position: i + 1 }));
+    assert.equal(mergeHits(NAME, [many]).length, 24);
+    const [first] = mergeHits(NAME, [
+      many,
+      [{ link: "https://alvo.de/policies/privacy-policy", snippet: "operated by Nordlicht Commerce LLC", position: 9 }],
+    ]);
+    assert.equal(first?.host, "alvo.de");
+    assert.equal(first?.evidence, "full");
+  });
+
+  it("segue domínios escritos ao lado do nome", () => {
+    const far = "x".repeat(400);
+    assert.deepEqual(
+      findLeads(`Lista: claragraz.at, sofia-x.com (Nordlicht Commerce LLC) info@mail.de facebook.com ${far} longe.de`, NAME, "forum.de"),
+      ["claragraz.at", "sofia-x.com"],
+    );
+  });
+});
+
+describe("classificação", () => {
+  const base: SiteFacts = {
+    state: "open", isShopify: true, sells: true, onSite: "full", onOtherPages: "none",
+    isDirectory: false, source: "google", evidence: "none",
+  };
+  const status = (p: Partial<SiteFacts>) => classifySite({ ...base, ...p }).status;
+
+  it("segue a tabela", () => {
+    assert.equal(status({}), "confirmed");
+    assert.equal(status({ onSite: "partial" }), "probable");
+    assert.equal(status({ onSite: "none" }), "discarded");
+    assert.equal(status({ sells: false }), "discarded");
+    assert.equal(status({ isDirectory: true }), "discarded");
+    assert.equal(status({ state: "closed", onSite: "none", evidence: "partial" }), "probable");
+    assert.equal(status({ state: "unreachable", onSite: "none", source: "list", evidence: "full" }), "probable");
+    assert.equal(status({ state: "unreachable", onSite: "none" }), "discarded");
+  });
+
+  it("loja Shopify com password só confirma com o nome completo no Google", () => {
+    const locked = { state: "locked", onSite: "none" } as const;
+    assert.equal(status({ ...locked, evidence: "full" }), "confirmed");
+    assert.equal(status({ ...locked, evidence: "partial" }), "probable");
+    assert.equal(status({ ...locked, evidence: "full", source: "list" }), "probable");
+    assert.equal(status({ ...locked, evidence: "full", isShopify: false }), "probable");
+  });
+});
+
+describe("mercado e sede", () => {
+  it("domínio → língua → moeda → país da loja", () => {
+    const m = (o: Parameters<typeof resolveMarket>[0]) => resolveMarket(o)?.country;
+    assert.equal(m({ host: "a.nl", lang: "de", currency: "GBP" }), "NL");
+    assert.equal(m({ host: "a.co.uk" }), "GB");
+    assert.equal(m({ host: "a.com", lang: "de", currency: "GBP" }), "DE");
+    assert.equal(m({ host: "a.com", lang: "de-AT" }), "AT");
+    assert.equal(m({ host: "a.com", lang: "en-US", currency: "AUD" }), "AU");
+    assert.equal(m({ host: "a.com", lang: "en", currency: "EUR", shopCountry: "IE" }), "IE");
+    assert.equal(m({ host: "a.io", lang: "en" }), undefined);
+  });
+
+  it("lê a morada junto ao nome", () => {
+    assert.deepEqual(
+      findAddressNearName("Eloise New York is a trade name of Nordlicht Commerce LLC\n5830 E 2nd St, Casper, Wyoming 82609", NAME),
+      { country: "US", region: "Wyoming" },
+    );
+    assert.deepEqual(findAddressNearName("Nordlicht Commerce LLC, 30 N Gould St, Sheridan, WY 82801", NAME), { country: "US", region: "Wyoming" });
+    assert.equal(findAddressNearName("Nordlicht Commerce LLC vende em España e Portugal", NAME), null);
+    assert.equal(findAddressNearName("Nordlicht Commerce LLC, Kowloon, Hong Kong", NAME)?.country, "HK");
+  });
+
+  it("sem morada deduz pela forma jurídica", () => {
+    assert.equal(resolveHeadquarters(NAME, [])?.country, "US");
+    assert.equal(resolveHeadquarters("Lumen GmbH", [])?.country, "DE");
+    assert.equal(resolveHeadquarters("Nordlicht Commerce", []), null);
+  });
+});
+
+describe("ligações seguras", () => {
+  it("recusa endereços privados", () => {
+    for (const ip of ["127.0.0.1", "10.1.2.3", "169.254.169.254", "192.168.1.1", "::1", "::ffff:10.0.0.1", "fd00::1"]) {
+      assert.equal(isPublicAddress(ip), false, ip);
+    }
+    assert.equal(isPublicAddress("23.227.38.65"), true);
+    assert.equal(isPublicAddress("2606:4700::1111"), true);
+  });
+});
+
+describe("limites de pedidos", () => {
+  it("reconhece recusas por excesso de pedidos, não erros normais", () => {
+    assert.equal(isRateLimited(429, {}), true);
+    assert.equal(isRateLimited(430, {}), true);
+    assert.equal(isRateLimited(503, { "retry-after": "5" }), true);
+    assert.equal(isRateLimited(403, {}, "<title>Just a moment...</title>"), true);
+    assert.equal(isRateLimited(403, {}), false);
+    assert.equal(isRateLimited(404, {}), false);
+  });
+
+  it("lê Retry-After em segundos e em data", () => {
+    const now = Date.parse("2026-12-26T10:00:00Z");
+    assert.equal(retryAfterMs("3", now), 3000);
+    assert.equal(retryAfterMs("Sat, 26 Dec 2026 10:00:10 GMT", now), 10_000);
+    assert.equal(retryAfterMs(undefined, now), null);
+  });
+
+  it("espaça os pedidos, abranda e recupera", async () => {
+    const pace = new Pace(20, 100);
+    const start = Date.now();
+    await Promise.all([pace.wait(), pace.wait(), pace.wait(), pace.wait()]);
+    assert.ok(Date.now() - start >= 55);
+    for (let i = 0; i < 5; i++) pace.slower();
+    assert.equal(pace.gapMs, 100);
+    for (let i = 0; i < 200; i++) pace.faster();
+    assert.equal(pace.gapMs, 20);
+  });
+
+  it("pára tudo quando vários sites diferentes recusam", () => {
+    const b = new Breaker(3, 1000, 5000);
+    b.refuse("a.com", 0);
+    b.refuse("a.com", 10);
+    b.refuse("b.com", 20);
+    assert.equal(b.remaining(20), 0);
+    b.refuse("c.com", 30);
+    assert.equal(b.remaining(30), 5000);
+    assert.equal(b.remaining(5030), 0);
+  });
+
+  it("um site que limitou a leitura não é dado como 'nome não aparece'", () => {
+    const base = {
+      state: "open", isShopify: true, sells: true, onSite: "none", onOtherPages: "none",
+      isDirectory: false, evidence: "none", incomplete: true,
+    } as const;
+    assert.equal(classifySite({ ...base, source: "known" }).status, "probable");
+    assert.equal(classifySite({ ...base, source: "google", onSite: "full" }).status, "confirmed");
+  });
+});

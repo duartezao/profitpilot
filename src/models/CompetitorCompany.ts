@@ -15,6 +15,18 @@ const CompetitorCompanySchema = new Schema(
     notes: { type: String, trim: true, default: "" },
     seedHosts: { type: [String], default: [] },
     lastScannedAt: { type: Date, default: null },
+    /** Última pesquisa no Google concluída. */
+    lastSearchedAt: { type: Date, default: null },
+    /** Próxima sincronização semanal; null = assim que possível. */
+    nextSyncAt: { type: Date, default: null, index: true },
+    /** Sede (ISO) — da morada junto ao nome ou deduzida da forma jurídica. */
+    hqCountry: { type: String, trim: true, default: null },
+    hqRegion: { type: String, trim: true, default: null },
+    hqSource: {
+      type: String,
+      enum: ["address", "legal_form", null],
+      default: null,
+    },
     storeCount: { type: Number, default: 0 },
     activeAdCount: { type: Number, default: 0 },
     /** Países onde tem lojas (ISO), mundo inteiro. */

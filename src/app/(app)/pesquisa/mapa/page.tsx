@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { getCompetitorMapData } from "@/lib/competitor-search/map-data";
 import { roleRank } from "@/lib/rbac";
-import { getCompetitorMapData } from "@/lib/competitor-ads/discovery";
 import { MapaClient } from "./mapa-client";
 
 export const metadata: Metadata = {
@@ -16,17 +16,5 @@ export default async function PesquisaMapaPage() {
   if (!user) redirect("/login");
 
   const data = await getCompetitorMapData(user.workspaceId);
-  const canEdit = roleRank(user.role) >= roleRank("editor");
-
-  return (
-    <div className="flex w-full min-w-0 flex-col">
-      <MapaClient
-        companies={data.companies}
-        domains={data.domains}
-        links={data.links}
-        byCountry={data.byCountry}
-        canEdit={canEdit}
-      />
-    </div>
-  );
+  return <MapaClient data={data} canEdit={roleRank(user.role) >= roleRank("editor")} />;
 }
