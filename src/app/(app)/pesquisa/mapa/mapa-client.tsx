@@ -94,7 +94,7 @@ export function MapaClient({ data, canEdit }: { data: MapData; canEdit: boolean 
       : data.stores;
     return applyFilters(matching, filters, hqByCompany);
   }, [data.stores, companyNames, hqByCompany, filters, q]);
-  const filtering = Boolean(q) || FILTER_KEYS.some((k) => filters[k]);
+  const filtering = Boolean(q) || FILTER_KEYS.some((k) => filters[k].length > 0);
 
   const allRows = useMemo<Row[]>(() => {
     const byCompany = new Map<string, MapStore[]>();
@@ -126,21 +126,14 @@ export function MapaClient({ data, canEdit }: { data: MapData; canEdit: boolean 
   const empty = data.stores.length === 0;
 
   return (
-    <div className="flex w-full min-w-0 flex-col gap-4">
+    <div className="flex w-full min-w-0 flex-col gap-5">
       <PageHeader
         title="Google Competitors"
-        description={
-          <p className="tabular-nums">
-            {plural(rows.length, "empresa", "empresas")} · {plural(stores.length, "loja", "lojas")} ·{" "}
-            {plural(markets, "país", "países")}
-            {ads > 0 && ` · ${plural(ads, "anúncio ativo", "anúncios ativos")}`}
-          </p>
-        }
         actions={
           canEdit && (
             <>
               {data.companies.length > 0 && (
-                <Button variant="secondary" disabled={pending} onClick={() => setDialog("sync")}>
+                <Button variant="ghost" disabled={pending} onClick={() => setDialog("sync")}>
                   <RefreshCw />
                   Sincronizar
                 </Button>
@@ -184,31 +177,36 @@ export function MapaClient({ data, canEdit }: { data: MapData; canEdit: boolean 
         </div>
       )}
 
-      <div className="grid min-w-0 overflow-hidden rounded-lg border border-border bg-surface lg:h-[max(540px,calc(100dvh-17rem))] lg:grid-cols-[minmax(0,1fr)_360px]">
-        <section aria-label="Globo" className="relative h-[340px] min-w-0 sm:h-[440px] lg:h-auto">
-          <GlobeView
-            companies={data.companies}
-            stores={stores}
-            selectedCompanyId={selected?.company.id ?? null}
-            onSelectCompany={setSelectedId}
-            onSelectStore={(s) => setSelectedId(s.companyIds[0] ?? NO_OWNER)}
-          />
-          {stores.length === 0 && (
-            <p className="pointer-events-none absolute inset-x-4 top-6 text-center text-sm text-muted-foreground">
-              {empty ? "Ainda não há lojas. Adiciona a primeira para começar." : "Nenhuma loja com estes filtros."}
-            </p>
-          )}
-          <ul className="pointer-events-none absolute bottom-4 left-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-            <Legend className="bg-accent" label="Loja confirmada" />
-            <Legend className="bg-warning" label="Loja provável" />
+      <div className="grid min-w-0 gap-x-8 gap-y-6 xl:h-[max(480px,calc(100dvh-14rem))] xl:grid-cols-[minmax(0,1fr)_340px]">
+        <section aria-label="Globo" className="flex min-w-0 flex-col gap-4 xl:relative xl:block">
+          <dl className="grid grid-cols-4 gap-3 xl:pointer-events-none xl:absolute xl:left-0 xl:top-2 xl:z-10 xl:grid-cols-1 xl:gap-6">
+            <Stat label={rows.length === 1 ? "Empresa" : "Empresas"} value={rows.length} />
+            <Stat label={stores.length === 1 ? "Loja" : "Lojas"} value={stores.length} />
+            <Stat label={markets === 1 ? "País" : "Países"} value={markets} />
+            <Stat label={ads === 1 ? "Anúncio" : "Anúncios"} value={ads} />
+          </dl>
+          <div className="relative h-[340px] sm:h-[460px] xl:absolute xl:inset-0 xl:h-auto">
+            <GlobeView
+              companies={data.companies}
+              stores={stores}
+              selectedCompanyId={selected?.company.id ?? null}
+              onSelectCompany={setSelectedId}
+              onSelectStore={(s) => setSelectedId(s.companyIds[0] ?? NO_OWNER)}
+            />
+            {stores.length === 0 && (
+              <p className="pointer-events-none absolute inset-x-4 bottom-10 text-center text-sm text-muted-foreground">
+                {empty ? "Ainda não há lojas. Adiciona a primeira para começar." : "Nenhuma loja com estes filtros."}
+              </p>
+            )}
+          </div>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground xl:pointer-events-none xl:absolute xl:bottom-0 xl:left-0">
+            <Legend className="bg-accent" label="Confirmada" />
+            <Legend className="bg-warning" label="Provável" />
             <Legend className="bg-positive" label="Sede" />
           </ul>
         </section>
 
-        <aside
-          aria-label="Lista"
-          className="flex h-[560px] min-h-0 min-w-0 flex-col border-t border-border lg:h-auto lg:border-l lg:border-t-0"
-        >
+        <aside aria-label="Lista" className="flex h-[560px] min-h-0 min-w-0 flex-col xl:h-auto">
           {selected ? (
             <CompanyDetail
               key={selected.company.id}
@@ -231,8 +229,8 @@ export function MapaClient({ data, canEdit }: { data: MapData; canEdit: boolean 
             </>
           ) : (
             <>
-              <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2.5">
-                <div role="group" aria-label="Ver por" className="flex gap-1">
+              <div className="flex items-center justify-between gap-2 px-3 pb-2">
+                <div role="group" aria-label="Ver por" className="flex gap-4">
                   <Tab active={view === "companies"} onClick={() => setView("companies")}>
                     Empresas
                   </Tab>
@@ -244,7 +242,7 @@ export function MapaClient({ data, canEdit }: { data: MapData; canEdit: boolean 
                   value={sort}
                   onChange={(e) => setSort(e.target.value as Sort)}
                   aria-label="Ordenar"
-                  className="min-w-0 cursor-pointer rounded-lg bg-popover px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+                  className="min-w-0 cursor-pointer bg-transparent py-1 text-right text-xs text-muted-foreground hover:text-foreground [&>option]:bg-popover [&>option]:text-foreground"
                 >
                   <option value="stores">{view === "stores" ? "Confirmadas" : "Mais lojas"}</option>
                   <option value="ads">Mais anúncios</option>
@@ -258,7 +256,7 @@ export function MapaClient({ data, canEdit }: { data: MapData; canEdit: boolean 
               ) : view === "stores" ? (
                 <StoreList stores={stores} sort={sort} companyNames={companyNames} onOpenCompany={setSelectedId} />
               ) : (
-                <ul className="min-h-0 flex-1 overflow-y-auto p-2">
+                <ul className="min-h-0 flex-1 overflow-y-auto pr-1">
                   {rows.map((row) => (
                     <ListRow
                       key={row.company.id}
@@ -325,6 +323,18 @@ export function MapaClient({ data, canEdit }: { data: MapData; canEdit: boolean 
   );
 }
 
+/** Número grande sem caixa, como na dashboard. */
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex min-w-0 flex-col-reverse">
+      <dt className="truncate text-xs text-muted-foreground xl:text-[13px]">{label}</dt>
+      <dd className="text-xl font-semibold leading-tight tracking-[-0.03em] tabular-nums text-foreground xl:text-3xl">
+        {value.toLocaleString("pt-PT")}
+      </dd>
+    </div>
+  );
+}
+
 function Legend({ className, label }: { className: string; label: string }) {
   return (
     <li className="flex items-center gap-1.5">
@@ -341,8 +351,8 @@ function Tab({ active, onClick, children }: { active: boolean; onClick: () => vo
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "rounded-lg px-3 py-1.5 text-sm font-medium",
-        active ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
+        "py-1 text-base tracking-tight",
+        active ? "font-semibold text-foreground" : "font-medium text-muted-foreground hover:text-foreground",
       )}
     >
       {children}

@@ -2,14 +2,26 @@ import type { MapStore } from "@/lib/competitor-search/map-types";
 
 /** Filtros do mapa (puro, usado no browser). */
 
-export const FILTER_KEYS = ["market", "hq", "niche", "audience", "ads", "status", "state"] as const;
+export const FILTER_KEYS = ["market", "niche", "ads", "hq", "audience", "status", "state"] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
-/** Vazio = sem filtro. */
-export type Filters = Record<FilterKey, string>;
+/** Vazio = sem filtro; várias opções do mesmo filtro somam-se. */
+export type Filters = Record<FilterKey, string[]>;
 
 export const NO_FILTERS: Filters = {
-  market: "", hq: "", niche: "", audience: "", ads: "", status: "", state: "",
+  market: [], niche: [], ads: [], hq: [], audience: [], status: [], state: [],
 };
+
+/** Põe ou tira uma opção. Nos anúncios os escalões incluem-se uns aos outros: só fica um. */
+export function toggleFilter(filters: Filters, key: FilterKey, value: string): Filters {
+  const now = filters[key];
+  const next = now.includes(value)
+    ? now.filter((v) => v !== value)
+    : key === "ads"
+      ? [value]
+      : [...now, value];
+  return { ...filters, [key]: next };
+}
+
 /** Valor dos filtros para «não se sabe». */
 export const UNKNOWN = "?";
 
@@ -80,7 +92,7 @@ export function applyFilters(
   const out: MapStore[] = [];
   for (const s of stores) {
     const values = facetValues(s, hqByCompany);
-    const failed = FILTER_KEYS.filter((k) => filters[k] && !values[k].includes(filters[k]));
+    const failed = FILTER_KEYS.filter((k) => filters[k].length > 0 && !filters[k].some((v) => values[k].includes(v)));
     if (failed.length === 0) out.push(s);
     for (const k of FILTER_KEYS) {
       if (failed.some((f) => f !== k)) continue;

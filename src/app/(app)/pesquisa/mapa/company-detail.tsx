@@ -31,7 +31,7 @@ export function DetailHeader({
   menu?: ReactNode;
 }) {
   return (
-    <div className="flex items-start gap-1.5 border-b border-border px-3 py-3.5">
+    <div className="flex items-start gap-1.5 pb-3">
       <button
         type="button"
         onClick={onBack}
@@ -41,7 +41,7 @@ export function DetailHeader({
         <ChevronLeft className="h-5 w-5" />
       </button>
       <div className="min-w-0 flex-1">
-        <h2 className="break-words text-base font-semibold leading-7 text-foreground">{title}</h2>
+        <h2 className="break-words text-lg font-semibold tracking-tight leading-7 text-foreground">{title}</h2>
         <div className="text-xs leading-relaxed text-muted-foreground">{subtitle}</div>
       </div>
       {menu}
@@ -82,14 +82,14 @@ export function CompanyDetail({
           <>
             <p>
               Sede: {headquarters(company)}
-              {company.hqSource === "legal_form" && " (pela forma jurídica)"}
+              {company.hqSource === "legal_form" && " (estimada)"}
             </p>
             <p className="tabular-nums">
               {stores.length < total && `${stores.length} de `}
               {plural(total, "loja", "lojas")}
               {ads > 0 && ` · ${plural(ads, "anúncio", "anúncios")}`}
-              {next && ` · volta a verificar a ${next}`}
             </p>
+            {next && <p>Próxima verificação: {next}</p>}
           </>
         }
         menu={
@@ -119,7 +119,7 @@ export function CompanyDetail({
         }
       />
       {mode === "remove" && (
-        <div className="space-y-3 border-b border-border p-4">
+        <div className="mb-2 space-y-3 rounded-[14px] bg-muted p-4">
           <p className="text-sm text-foreground">Remover esta empresa do mapa?</p>
           <div className="flex gap-2">
             <Button size="sm" variant="secondary" onClick={() => setMode(null)}>
@@ -138,7 +138,7 @@ export function CompanyDetail({
       )}
       {mode === "add" && (
         <form
-          className="flex gap-2 border-b border-border p-3"
+          className="flex gap-2 px-3 pb-3"
           onSubmit={(e) => {
             e.preventDefault();
             void run(() => addStoresToCompanyAction(company.id, hosts)).then((ok) => {
@@ -154,7 +154,7 @@ export function CompanyDetail({
             onChange={(e) => setHosts(e.target.value)}
             aria-label="Link da loja a juntar"
             placeholder="Link da loja"
-            className="h-8 min-w-0 flex-1 rounded-lg border border-border bg-background px-3 text-xs"
+            className="h-8 min-w-0 flex-1 rounded-full bg-muted px-3.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
           />
           <Button size="sm" type="submit" disabled={busy || !hosts.trim()}>
             Adicionar

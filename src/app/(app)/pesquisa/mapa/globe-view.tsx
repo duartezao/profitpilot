@@ -148,7 +148,7 @@ export default function GlobeView({
     const target = arcs[0]
       ? { lat: arcs[0].endLat, lng: arcs[0].endLng }
       : points.find((p) => p.id === selectedCompanyId);
-    if (target) globeRef.current?.pointOfView({ lat: target.lat, lng: target.lng, altitude: 1.9 * fit }, 900);
+    if (target) globeRef.current?.pointOfView({ lat: target.lat, lng: target.lng, altitude: 1.6 * fit }, 900);
     // Só quando muda a seleção, não a cada atualização de dados
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, selectedCompanyId]);
@@ -165,7 +165,7 @@ export default function GlobeView({
           atmosphereColor="#a3a3a3"
           atmosphereAltitude={0.09}
           onGlobeReady={() => {
-            globeRef.current?.pointOfView({ lat: 38, lng: -25, altitude: 2.1 * fit });
+            globeRef.current?.pointOfView({ lat: 38, lng: -25, altitude: 1.65 * fit });
             setReady(true);
           }}
           polygonsData={LAND}

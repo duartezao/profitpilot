@@ -96,14 +96,14 @@ export function QueueBar({ status }: { status: QueueStatus }) {
   if (total === 0) return null;
   const paused = status.running.length === 0 && status.ready === 0;
   return (
-    <details className="group rounded-[10px] border border-border bg-popover text-sm">
-      <summary className="flex cursor-pointer list-none items-center gap-2.5 px-3 py-2.5" aria-live="polite">
+    <details className="group max-w-md text-sm">
+      <summary className="flex cursor-pointer list-none items-center gap-2.5" aria-live="polite">
         {paused ? (
           <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
         ) : (
           <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none" />
         )}
-        <span className="min-w-0 flex-1 truncate text-foreground">
+        <span className="min-w-0 truncate text-foreground">
           {paused ? "Em pausa" : "A verificar lojas"}
           <span className="tabular-nums text-muted-foreground">
             {` · ${total.toLocaleString("pt-PT")} por fazer`}
@@ -111,7 +111,7 @@ export function QueueBar({ status }: { status: QueueStatus }) {
         </span>
         <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
       </summary>
-      <div className="space-y-3 px-3 pb-3">
+      <div className="space-y-3 pt-3">
         <p className="text-xs text-muted-foreground">
           {status.waitingReason ?? "Podes fechar a página, continua sozinho."}
         </p>

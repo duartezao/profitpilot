@@ -39,7 +39,7 @@ export function StoreList({
       a.host.localeCompare(b.host),
   );
   return (
-    <ul className="min-h-0 flex-1 overflow-y-auto p-2">
+    <ul className="min-h-0 flex-1 overflow-y-auto pr-1">
       {sorted.map((s) => (
         <li key={s.id}>
           <details className="group rounded-[10px] open:bg-muted">

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { applyFilters, nicheAudiences, nicheCategories, NO_FILTERS } from "@/lib/competitor-search/filters";
+import { applyFilters, nicheAudiences, nicheCategories, NO_FILTERS, toggleFilter } from "@/lib/competitor-search/filters";
 import type { MapStore } from "@/lib/competitor-search/map-types";
 import {
   companyKey,
@@ -290,15 +290,25 @@ describe("filtros do mapa", () => {
     const hq = new Map([["c", "US"]]);
     const ids = (f: object) => applyFilters(all, { ...NO_FILTERS, ...f }, hq).stores.map((s) => s.id).join("");
     assert.equal(ids({}), "abcd");
-    assert.equal(ids({ market: "DE", niche: "Moda" }), "a");
-    assert.equal(ids({ ads: "1" }), "ab");
-    assert.equal(ids({ ads: "50" }), "a");
-    assert.equal(ids({ ads: "0" }), "c");
-    assert.equal(ids({ ads: "?" }), "d");
-    assert.equal(ids({ hq: "US" }), "a");
-    const { counts } = applyFilters(all, { ...NO_FILTERS, market: "DE" }, hq);
+    assert.equal(ids({ market: ["DE"], niche: ["Moda"] }), "a");
+    assert.equal(ids({ market: ["DE", "ES"], niche: ["Moda"] }), "ac");
+    assert.equal(ids({ niche: ["Moda", "Joalharia"] }), "abc");
+    assert.equal(ids({ ads: ["1"] }), "ab");
+    assert.equal(ids({ ads: ["50"] }), "a");
+    assert.equal(ids({ ads: ["0"] }), "c");
+    assert.equal(ids({ ads: ["?"] }), "d");
+    assert.equal(ids({ hq: ["US"] }), "a");
+    const { counts } = applyFilters(all, { ...NO_FILTERS, market: ["DE"] }, hq);
     assert.equal(counts.market.get("ES"), 2);
     assert.equal(counts.niche.get("Moda"), 1);
+  });
+
+  it("põe e tira opções; nos anúncios só fica um escalão", () => {
+    const two = toggleFilter(toggleFilter(NO_FILTERS, "market", "DE"), "market", "AT");
+    assert.deepEqual(two.market, ["DE", "AT"]);
+    assert.deepEqual(toggleFilter(two, "market", "DE").market, ["AT"]);
+    assert.deepEqual(toggleFilter(toggleFilter(NO_FILTERS, "ads", "1"), "ads", "50").ads, ["50"]);
+    assert.deepEqual(NO_FILTERS.market, []);
   });
 });
 
