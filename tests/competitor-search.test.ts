@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { applyFilters, nicheAudiences, nicheCategories, NO_FILTERS } from "@/lib/competitor-search/filters";
+import type { MapStore } from "@/lib/competitor-search/map-types";
 import {
   companyKey,
   extractLegalNames,
@@ -259,5 +261,68 @@ describe("limites de pedidos", () => {
     } as const;
     assert.equal(classifySite({ ...base, source: "known" }).status, "probable");
     assert.equal(classifySite({ ...base, source: "google", onSite: "full" }).status, "confirmed");
+  });
+});
+
+describe("filtros do mapa", () => {
+  const store = (id: string, x: Partial<MapStore>): MapStore => ({
+    id, host: `${id}.com`, companyIds: [], brandName: null, niche: null, notes: null, advertisers: [],
+    country: null, status: "confirmed", reason: null, foundOn: null, state: "open", activeAdCount: 0,
+    adsKnown: false, creativeCount: 0, landingUrls: [], lastCheckedAt: null, ...x,
+  });
+
+  it("agrupa os nichos escritos à mão", () => {
+    assert.deepEqual(nicheCategories("Moda / Calçado (Mulher)"), ["Moda", "Calçado"]);
+    assert.deepEqual(nicheCategories("Moda & Casacos (Mulher)"), ["Moda"]);
+    assert.deepEqual(nicheCategories("Casa (Cestos de Roupa)"), ["Casa"]);
+    assert.deepEqual(nicheCategories("Joalharia Cobre (Mulher & Homem)"), ["Joalharia"]);
+    assert.deepEqual(nicheCategories("Por confirmar"), []);
+    assert.deepEqual(nicheAudiences("Moda (Homem & Mulher)"), ["Mulher", "Homem"]);
+  });
+
+  it("combina filtros e conta as opções com os outros filtros aplicados", () => {
+    const all = [
+      store("a", { country: "DE", niche: "Moda (Mulher)", activeAdCount: 60, adsKnown: true, companyIds: ["c"] }),
+      store("b", { country: "DE", niche: "Joalharia (Mulher)", activeAdCount: 5, adsKnown: true }),
+      store("c", { country: "ES", niche: "Moda (Homem)", adsKnown: true }),
+      store("d", { country: "ES" }),
+    ];
+    const hq = new Map([["c", "US"]]);
+    const ids = (f: object) => applyFilters(all, { ...NO_FILTERS, ...f }, hq).stores.map((s) => s.id).join("");
+    assert.equal(ids({}), "abcd");
+    assert.equal(ids({ market: "DE", niche: "Moda" }), "a");
+    assert.equal(ids({ ads: "1" }), "ab");
+    assert.equal(ids({ ads: "50" }), "a");
+    assert.equal(ids({ ads: "0" }), "c");
+    assert.equal(ids({ ads: "?" }), "d");
+    assert.equal(ids({ hq: "US" }), "a");
+    const { counts } = applyFilters(all, { ...NO_FILTERS, market: "DE" }, hq);
+    assert.equal(counts.market.get("ES"), 2);
+    assert.equal(counts.niche.get("Moda"), 1);
+  });
+});
+
+describe("nomes que não são empresas (casos reais da importação)", () => {
+  const names = (text: string) => extractLegalNames(text).map((n) => n.name);
+
+  it("ignora moradas, frases em maiúsculas, garantias e fornecedores", () => {
+    for (const text of [
+      "Business address: 3663 Las Vegas Boulevard South, Las Vegas, NV 89109, United States",
+      "Business Address: 25 Grenfell Street, Adelaide SA 5000, Australia",
+      "2011\nUNE DÉCENNIE QUI LAISSE SA MARQUE\nÀ l’occasion",
+      "PO 20 ROKOCH SA LÚČIME!",
+      "COSTI DI SOSTITUZIONE O QUALSIASI DANNO ANALOGO, SIA ESSO FONDATO SU CONTRATTO",
+      "Every sofa comes with a 5-Year Limited Structural Warranty, covering defects",
+      "Limited Sale\nWomen Limited\nRings",
+      "hCaptcha (Intuition Machines, Inc.) – ochrona",
+      "Office 03, A Wing, Grace Plaza Shopping Premises Co-op Society Ltd, Swami Vivekananda Road",
+    ]) assert.deepEqual(names(text), [], text);
+  });
+
+  it("continua a ler empresas com as mesmas siglas", () => {
+    assert.deepEqual(names("Lumen Horloges SA, 1201 Genève"), ["Lumen Horloges SA"]);
+    assert.deepEqual(names("Uitgever: Lumen Trading NV\nBrussel"), ["Lumen Trading NV"]);
+    assert.deepEqual(names("Baltic Lumen SIA, Rīga"), ["Baltic Lumen SIA"]);
+    assert.deepEqual(names("Operat de Polaris Enterprises Group LLC"), ["Polaris Enterprises Group LLC"]);
   });
 });

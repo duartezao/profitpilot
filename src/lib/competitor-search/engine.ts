@@ -552,7 +552,7 @@ async function saveHint(job: SearchJob, host: string): Promise<void> {
     {
       $set: {
         ...(advertisers.length ? { advertisers } : {}),
-        ...(activeAdCount != null ? { activeAdCount } : {}),
+        ...(activeAdCount != null ? { activeAdCount, adsCheckedAt: new Date() } : {}),
         ...(niche ? { niche } : {}),
         ...(notes ? { notes } : {}),
       },
@@ -603,7 +603,7 @@ async function searchGoogle(
     .filter((d) => !skip.has(d.host))
     .map((d) => ({
       host: d.host,
-      source: d.advertisers.some((a) => companyKey(a) === company.legalNameKey)
+      source: d.advertisers?.some((a) => companyKey(a) === company.legalNameKey)
         ? "ads"
         : d.discoverySource === "manual" || d.discoverySource === "seed"
           ? "manual"

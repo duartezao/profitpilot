@@ -86,7 +86,18 @@ const FORM_RE = new RegExp(
 
 /** Empresas que aparecem em quase todas as lojas (plataforma, pagamentos, ads…). */
 const IGNORED_COMPANY_RE =
-  /\b(SHOPIFY|PAYPAL|KLARNA|GOOGLE|YOUTUBE|META PLATFORMS|FACEBOOK|INSTAGRAM|WHATSAPP|STRIPE|APPLE|AMAZON|MICROSOFT|TIKTOK|BYTEDANCE|PINTEREST|KLAVIYO|CLOUDFLARE|TWITTER|X CORP|SNAP INC|SNAPCHAT|LINKEDIN|HOTJAR|CRITEO|TABOOLA|OUTBRAIN|DHL|UPS|UNITED PARCEL|FEDEX|DPD|HERMES|GLS|POSTNL|DEUTSCHE POST|ADYEN|MOLLIE|VISA|MASTERCARD|AMERICAN EXPRESS|TRUSTPILOT|TRUSTED SHOPS|LOOX|JUDGE ME|YOTPO|OMNISEND|MAILCHIMP|INTUIT|ROCKET SCIENCE GROUP|ZENDESK|GORGIAS|AFTERPAY|CLEARPAY|RIVERTY|SCALAPAY|SEZZLE|AFFIRM|SOFORT|GIROPAY|BRAINTREE|AWIN|VIMEO|AUTOMATTIC|WOOCOMMERCE|WIX COM|SQUARESPACE|SENDCLOUD|SENTRY|ORACLE|SALESFORCE|HUBSPOT|TWILIO|SENDGRID|FASTLY|AKAMAI|SPOTIFY|REDDIT|QUANTCAST|ONETRUST|USERCENTRICS|COOKIEBOT|CYBOT|PANDECTES|WORLDPAY|CHECKOUT COM|TRIPLE WHALE|PARCELPANEL|17TRACK|AFTERSHIP|SPHERITY)\b/;
+  /\b(SHOPIFY|PAYPAL|KLARNA|GOOGLE|YOUTUBE|META PLATFORMS|FACEBOOK|INSTAGRAM|WHATSAPP|STRIPE|APPLE|AMAZON|MICROSOFT|TIKTOK|BYTEDANCE|PINTEREST|KLAVIYO|CLOUDFLARE|TWITTER|X CORP|SNAP INC|SNAPCHAT|LINKEDIN|HOTJAR|CRITEO|TABOOLA|OUTBRAIN|DHL|UPS|UNITED PARCEL|FEDEX|DPD|HERMES|GLS|POSTNL|DEUTSCHE POST|ADYEN|MOLLIE|VISA|MASTERCARD|AMERICAN EXPRESS|TRUSTPILOT|TRUSTED SHOPS|LOOX|JUDGE ME|YOTPO|OMNISEND|MAILCHIMP|INTUIT|ROCKET SCIENCE GROUP|ZENDESK|GORGIAS|AFTERPAY|CLEARPAY|RIVERTY|SCALAPAY|SEZZLE|AFFIRM|SOFORT|GIROPAY|BRAINTREE|AWIN|VIMEO|AUTOMATTIC|WOOCOMMERCE|WIX COM|SQUARESPACE|SENDCLOUD|SENTRY|ORACLE|SALESFORCE|HUBSPOT|TWILIO|SENDGRID|FASTLY|AKAMAI|SPOTIFY|REDDIT|QUANTCAST|ONETRUST|USERCENTRICS|COOKIEBOT|CYBOT|PANDECTES|WORLDPAY|CHECKOUT COM|TRIPLE WHALE|PARCELPANEL|17TRACK|AFTERSHIP|SPHERITY|INTUITION MACHINES|SMSBUMP|CO OP SOCIETY)\b/;
+
+/**
+ * «SA», «NV» e «SIA» também são palavras e estados: «Las Vegas, NV 89109»,
+ * «Adelaide SA 5000», «UNE DÉCENNIE QUI LAISSE SA MARQUE».
+ */
+function isPlainWord(form: string, after: string): boolean {
+  if (!/^(?:SA|NV|SIA)$/.test(form)) return false;
+  if (/^[ \t]+\p{Lu}{2,}/u.test(after)) return true;
+  if (form === "NV") return /^[\s,]*\d{5}(?!\d)/.test(after);
+  return form === "SA" && /^[ \t]+\d{4}(?!\d)/.test(after);
+}
 
 export function isIgnoredCompany(name: string): boolean {
   return IGNORED_COMPANY_RE.test(companyKey(name));
@@ -97,7 +108,7 @@ const HARD_STOP = new Set(
   (
     "the a an by is are was be been or with from for to in on at as if our we this that these your you us not may can shall must has have between under via called copyright © " +
     "von der die das des dem den ein eine ist sind durch für mit bei im am zum zur und/oder gemäß door het een par est une por es una pela pelo " +
-    "names operated owned managed run provided powered betrieben exploité édité operado gestito"
+    "names operated owned managed run provided powered betrieben exploité édité operado gestito operat"
   ).split(/\s+/),
 );
 
@@ -123,7 +134,7 @@ const OF_KEEPERS = new Set([
 const GENERIC_CORE = new Set([
   "GROUP", "INTERNATIONAL", "ENTERPRISES", "ENTERPRISE", "HOLDING", "HOLDINGS", "OUTLET", "COMPANY", "ECOM",
   "ECOMMERCE", "COMMERCE", "TRADING", "SERVICES", "SOLUTIONS", "GLOBAL", "BRANDS", "RETAIL", "ONLINE", "SHOP",
-  "STORE", "THE", "AND", "CO", "MEDIA", "VENTURES", "PARTNERS", "INVESTMENTS", "UK", "USA", "EUROPE", "EU",
+  "WOMEN", "MEN", "KIDS", "YEAR", "LIFETIME", "STORE", "THE", "AND", "CO", "MEDIA", "VENTURES", "PARTNERS", "INVESTMENTS", "UK", "USA", "EUROPE", "EU",
 ]);
 
 function stripDiacritics(s: string): string {
@@ -321,9 +332,11 @@ export function extractLegalNames(text: string): ExtractedName[] {
       const next = text.slice(m.index + m[0].length, m.index + m[0].length + 5);
       if (!form.requires.test(text) || !/^\s*(?:$|[\n,.;:()|\d–-]|org)/i.test(next)) continue;
     }
-    // «Limited Edition», «Limited to…»
+    if (isPlainWord(m[0], text.slice(m.index + m[0].length, m.index + m[0].length + 20))) continue;
+    // «Limited Edition», «Limited to…», «Limited Structural Warranty»
     if (form.key === "LTD") {
-      const after = text.slice(m.index + m[0].length, m.index + m[0].length + 14);
+      const after = text.slice(m.index + m[0].length, m.index + m[0].length + 40);
+      if (/^\s+(?:\p{L}+\s+){1,2}warrant/iu.test(after)) continue;
       if (/^\s+(edition|time|warrant|liab|offer|stock|quantit|to |by |editie|auflage)/i.test(after)) continue;
     }
     const core = nameBefore(text.slice(Math.max(0, m.index - 140), m.index));

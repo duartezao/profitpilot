@@ -1,9 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Search } from "lucide-react";
+import { ChevronDown, Clock, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import type { QueueStatus, SearchProgress } from "@/lib/competitor-search/engine";
 import { CREDITS_PER_COMPANY } from "@/lib/competitor-search/rules";
+import { cn } from "@/lib/utils";
 
 const PHASE_LABEL: Record<string, string> = {
   owner: "A descobrir a empresa",
@@ -13,6 +23,8 @@ const PHASE_LABEL: Record<string, string> = {
   finish: "A terminar",
 };
 const PARALLEL = 2;
+/** Com mais do que isto em fila não se avisa loja a loja. */
+const QUIET_ABOVE = 5;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -32,7 +44,10 @@ export function useSearchQueue(canEdit: boolean, onFinished: (latest: SearchProg
       const next = (await res.json()) as QueueStatus;
       setStatus(next);
       const newest = next.recent[0]?.id ?? null;
-      if (lastDone.current !== null && newest !== lastDone.current) finished.current(next.recent[0] ?? null);
+      if (lastDone.current !== null && newest !== lastDone.current) {
+        const quiet = next.queued + next.running.length > QUIET_ABOVE;
+        finished.current(quiet ? null : (next.recent[0] ?? null));
+      }
       lastDone.current = newest ?? "";
     } catch {
       /* sem rede: tenta outra vez no próximo ciclo */
@@ -75,15 +90,50 @@ export function useSearchQueue(canEdit: boolean, onFinished: (latest: SearchProg
   return { status, refresh, pending };
 }
 
-export function SearchPanel({
+/** Uma linha enquanto há trabalho; abre para ver o que está a ser feito. */
+export function QueueBar({ status }: { status: QueueStatus }) {
+  const total = status.queued + status.running.length;
+  if (total === 0) return null;
+  const paused = status.running.length === 0 && status.ready === 0;
+  return (
+    <details className="group rounded-[10px] border border-border bg-popover text-sm">
+      <summary className="flex cursor-pointer list-none items-center gap-2.5 px-3 py-2.5" aria-live="polite">
+        {paused ? (
+          <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
+        ) : (
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none" />
+        )}
+        <span className="min-w-0 flex-1 truncate text-foreground">
+          {paused ? "Em pausa" : "A verificar lojas"}
+          <span className="tabular-nums text-muted-foreground">
+            {` · ${total.toLocaleString("pt-PT")} por fazer`}
+          </span>
+        </span>
+        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="space-y-3 px-3 pb-3">
+        <p className="text-xs text-muted-foreground">
+          {status.waitingReason ?? "Podes fechar a página, continua sozinho."}
+        </p>
+        {status.running.map((job) => (
+          <Progress key={job.id} job={job} />
+        ))}
+      </div>
+    </details>
+  );
+}
+
+export function AddStoresDialog({
+  open,
+  onOpenChange,
   status,
-  canEdit,
   busy,
   onSearch,
   onOpenCompany,
 }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   status: QueueStatus | null;
-  canEdit: boolean;
   busy: boolean;
   onSearch: (text: string) => Promise<boolean>;
   onOpenCompany: (id: string) => void;
@@ -92,97 +142,80 @@ export function SearchPanel({
   const lines = text.split(/[\r\n;]+/).filter((l) => l.trim()).length;
   const configured = status?.configured ?? true;
 
-  async function submit() {
-    if (!text.trim() || busy) return;
-    if (await onSearch(text)) setText("");
-  }
-
   return (
-    <section className="rounded-lg border border-border bg-surface p-4">
-      {canEdit && (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Adicionar lojas</DialogTitle>
+          <DialogDescription>
+            {configured
+              ? "Links de lojas ou nomes de empresas, um por linha."
+              : "Links de lojas, um por linha. A empresa de cada uma é descoberta automaticamente."}
+          </DialogDescription>
+        </DialogHeader>
         <form
-          className="flex flex-col gap-2 sm:flex-row sm:items-start"
+          className="space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
-            void submit();
+            if (busy || lines === 0) return;
+            void onSearch(text).then((ok) => {
+              if (!ok) return;
+              setText("");
+              onOpenChange(false);
+            });
           }}
         >
-          <label className="min-w-0 flex-1">
-            <span className="sr-only">Nome de empresa ou link de loja</span>
-            <textarea
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && lines <= 1) {
-                  e.preventDefault();
-                  void submit();
-                }
-              }}
-              rows={Math.min(8, Math.max(1, text.split("\n").length))}
-              placeholder={configured ? "Nome da empresa ou link de uma loja" : "Link de uma loja"}
-              className="w-full resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm"
-            />
-          </label>
-          <button
-            type="submit"
-            disabled={busy || lines === 0}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-foreground disabled:opacity-60"
-          >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
-            {lines > 1 ? `Pesquisar ${lines}` : "Pesquisar"}
-          </button>
+          <textarea
+            autoFocus
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={6}
+            aria-label="Lojas a adicionar"
+            placeholder={"loja-exemplo.com\noutra-loja.de"}
+            className="w-full resize-y rounded-[10px] border border-border bg-background px-3 py-2.5 text-sm"
+          />
+          <p className="text-xs text-muted-foreground">
+            {configured
+              ? `Gasta até ${Math.max(1, lines) * CREDITS_PER_COMPANY} créditos do Serper.`
+              : "Não gasta créditos. Para procurar também por nome falta a chave SERPER_API_KEY."}
+          </p>
+          <DialogFooter>
+            <Button type="submit" disabled={busy || lines === 0}>
+              {busy && <Loader2 className="animate-spin" />}
+              {lines > 1 ? `Adicionar ${lines}` : "Adicionar"}
+            </Button>
+          </DialogFooter>
         </form>
-      )}
-      <p className="mt-2 text-xs text-muted-foreground">
-        {!configured
-          ? "Cola os links das lojas, um por linha: descubro a empresa de cada uma, sem gastar créditos. Para procurar outras lojas no Google falta a chave do Serper (SERPER_API_KEY)."
-          : lines > 1
-            ? `Até ${lines * CREDITS_PER_COMPANY} créditos do Serper. Lojas da mesma empresa só gastam uma vez.`
-            : `Podes colar uma lista, um por linha. Cada empresa gasta ${CREDITS_PER_COMPANY} créditos do Serper e volta a ser verificada todas as semanas.`}
-      </p>
-
-      {status && (status.running.length > 0 || status.queued > 0) && (
-        <div className="mt-3 space-y-2 border-t border-border pt-3" aria-live="polite">
-          {status.running.map((job) => (
-            <Progress key={job.id} job={job} />
-          ))}
-          {status.queued > 0 && (
-            <p className="text-xs tabular-nums text-muted-foreground">
-              {status.queued} em espera
-              {status.waitingReason ? `. ${status.waitingReason}` : ". Podes fechar a página, continua sozinho."}
-            </p>
-          )}
-        </div>
-      )}
-
-      {status && status.recent.length > 0 && (
-        <details className="mt-3 border-t border-border pt-3">
-          <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
-            Últimas pesquisas
-          </summary>
-          <ul className="mt-2 space-y-1.5">
-            {status.recent.map((job) => (
-              <li key={job.id} className="flex flex-wrap items-baseline gap-x-2 text-xs">
-                {job.companyId && job.companyName ? (
-                  <button
-                    type="button"
-                    onClick={() => onOpenCompany(job.companyId!)}
-                    className="font-medium text-foreground hover:underline"
-                  >
-                    {job.companyName}
-                  </button>
-                ) : (
-                  <span className="font-medium text-foreground">{job.label}</span>
-                )}
-                <span className={job.status === "error" ? "text-negative" : "text-muted-foreground"}>
-                  {job.message}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </section>
+        {status && status.recent.length > 0 && (
+          <div className="border-t border-border pt-4">
+            <h3 className="text-xs font-medium text-muted-foreground">Últimas verificadas</h3>
+            <ul className="mt-2 max-h-40 space-y-2 overflow-y-auto">
+              {status.recent.map((job) => (
+                <li key={job.id} className="text-xs">
+                  {job.companyId ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenCompany(job.companyId!);
+                        onOpenChange(false);
+                      }}
+                      className="font-medium text-foreground hover:underline"
+                    >
+                      {job.label}
+                    </button>
+                  ) : (
+                    <span className="font-medium text-foreground">{job.label}</span>
+                  )}
+                  <span className={cn("block", job.status === "error" ? "text-negative" : "text-muted-foreground")}>
+                    {job.message}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 

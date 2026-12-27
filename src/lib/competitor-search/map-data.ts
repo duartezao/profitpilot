@@ -120,6 +120,7 @@ export async function getCompetitorMapData(workspaceId: string): Promise<MapData
       foundOn: d.foundOn ?? null,
       state: (d.storeState ?? null) as MapStore["state"],
       activeAdCount: d.activeAdCount ?? 0,
+      adsKnown: Boolean(d.adsCheckedAt) || (d.activeAdCount ?? 0) > 0,
       creativeCount: ads.length,
       landingUrls: [
         ...new Set(ads.flatMap((c) => (c.landingUrl ? [c.landingUrl] : []))),

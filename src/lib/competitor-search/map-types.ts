@@ -25,6 +25,8 @@ export type MapStore = {
   foundOn: string | null;
   state: "open" | "locked" | "closed" | "unreachable" | null;
   activeAdCount: number;
+  /** false = nunca se leram os anúncios desta loja (0 não quer dizer nada). */
+  adsKnown: boolean;
   creativeCount: number;
   landingUrls: string[];
   lastCheckedAt: string | null;
