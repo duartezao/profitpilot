@@ -90,10 +90,11 @@ const IGNORED_COMPANY_RE =
 
 /**
  * «SA», «NV» e «SIA» também são palavras e estados: «Las Vegas, NV 89109»,
- * «Adelaide SA 5000», «UNE DÉCENNIE QUI LAISSE SA MARQUE».
+ * «Adelaide SA 5000», «Adelaide (SA)», «UNE DÉCENNIE QUI LAISSE SA MARQUE».
  */
-function isPlainWord(form: string, after: string): boolean {
+function isPlainWord(form: string, before: string, after: string): boolean {
   if (!/^(?:SA|NV|SIA)$/.test(form)) return false;
+  if (before === "(") return true;
   if (/^[ \t]+\p{Lu}{2,}/u.test(after)) return true;
   if (form === "NV") return /^[\s,]*\d{5}(?!\d)/.test(after);
   return form === "SA" && /^[ \t]+\d{4}(?!\d)/.test(after);
@@ -332,7 +333,7 @@ export function extractLegalNames(text: string): ExtractedName[] {
       const next = text.slice(m.index + m[0].length, m.index + m[0].length + 5);
       if (!form.requires.test(text) || !/^\s*(?:$|[\n,.;:()|\d–-]|org)/i.test(next)) continue;
     }
-    if (isPlainWord(m[0], text.slice(m.index + m[0].length, m.index + m[0].length + 20))) continue;
+    if (isPlainWord(m[0], text.charAt(m.index - 1), text.slice(m.index + m[0].length, m.index + m[0].length + 20))) continue;
     // «Limited Edition», «Limited to…», «Limited Structural Warranty»
     if (form.key === "LTD") {
       const after = text.slice(m.index + m[0].length, m.index + m[0].length + 40);

@@ -309,6 +309,7 @@ describe("nomes que não são empresas (casos reais da importação)", () => {
     for (const text of [
       "Business address: 3663 Las Vegas Boulevard South, Las Vegas, NV 89109, United States",
       "Business Address: 25 Grenfell Street, Adelaide SA 5000, Australia",
+      "Michelle S.\nAdelaide (SA)\nFree Shipping with Australia Post",
       "2011\nUNE DÉCENNIE QUI LAISSE SA MARQUE\nÀ l’occasion",
       "PO 20 ROKOCH SA LÚČIME!",
       "COSTI DI SOSTITUZIONE O QUALSIASI DANNO ANALOGO, SIA ESSO FONDATO SU CONTRATTO",
