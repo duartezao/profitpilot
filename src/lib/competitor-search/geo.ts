@@ -19,7 +19,47 @@ const COUNTRY: Record<string, [number, number, number]> = {
   SE: [61.5, 15.5, 2.6], SG: [1.35, 103.8, 0.2], SI: [46.1, 14.8, 0.4], SK: [48.7, 19.5, 0.8],
   TH: [15.5, 101, 2.5], TR: [39, 35, 3], UA: [49, 31.4, 3], US: [39.5, -98.5, 9], VN: [16, 107.5, 2.5],
   ZA: [-29, 25, 3.5],
+  AL: [41.1, 20, 0.6], BA: [44.2, 17.8, 0.8], BD: [24, 90, 1.2], CO: [4, -73, 3], EG: [26.5, 30, 3],
+  KE: [0.5, 38, 2], KW: [29.3, 47.6, 0.4], MA: [32, -6.5, 2], MK: [41.6, 21.7, 0.5], NG: [9.5, 8, 2.5],
+  PE: [-10, -75.5, 3], PK: [30, 69.5, 3], QA: [25.3, 51.2, 0.4], RU: [56, 40, 5], TW: [23.7, 121, 0.8],
 };
+
+/** Número ISO de cada país, que é como o desenho do globo os identifica (HK, MT e SG não vêm desenhados). */
+const SHAPE_ID: Record<string, string> = {
+  AE: "784", AL: "008", AR: "032", AT: "040", AU: "036", BA: "070", BD: "050", BE: "056", BG: "100", BR: "076",
+  CA: "124", CH: "756", CL: "152", CN: "156", CO: "170", CY: "196", CZ: "203", DE: "276", DK: "208", EE: "233",
+  EG: "818", ES: "724", FI: "246", FR: "250", GB: "826", GR: "300", HR: "191", HU: "348", ID: "360", IE: "372",
+  IL: "376", IN: "356", IS: "352", IT: "380", JP: "392", KE: "404", KR: "410", KW: "414", LT: "440", LU: "442",
+  LV: "428", MA: "504", MK: "807", MX: "484", MY: "458", NG: "566", NL: "528", NO: "578", NZ: "554", PE: "604",
+  PH: "608", PK: "586", PL: "616", PT: "620", QA: "634", RO: "642", RS: "688", RU: "643", SA: "682", SE: "752",
+  SI: "705", SK: "703", TH: "764", TR: "792", TW: "158", UA: "804", US: "840", VN: "704", ZA: "710",
+};
+
+/** Contorno de um país no globo (GeoJSON: [lng, lat]). */
+export type CountryShape = {
+  id?: string | number;
+  geometry: { type: string; coordinates?: unknown };
+};
+type Ring = number[][];
+
+function ringsOf(shape: CountryShape | undefined): Ring[] {
+  const c = shape?.geometry.coordinates;
+  if (shape?.geometry.type === "Polygon") return c as Ring[];
+  return shape?.geometry.type === "MultiPolygon" ? (c as Ring[][]).flat() : [];
+}
+
+/** Par/ímpar sobre todos os contornos: buracos e ilhas ficam certos. */
+function inside(rings: Ring[], { lat, lng }: LatLng): boolean {
+  let odd = false;
+  for (const ring of rings) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [x1, y1] = ring[i] as [number, number];
+      const [x2, y2] = ring[j] as [number, number];
+      if (y1 > lat !== y2 > lat && lng < ((x2 - x1) * (lat - y1)) / (y2 - y1) + x1) odd = !odd;
+    }
+  }
+  return odd;
+}
 
 const US_REGION: Record<string, [number, number]> = {
   Alabama: [32.8, -86.8], Alaska: [64, -152], Arizona: [34.3, -111.7], Arkansas: [34.8, -92.4],
@@ -48,8 +88,36 @@ export function headquartersPosition(country: string | null, region: string | nu
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
-/** Espalha as lojas de cada país em espiral, para nenhuma tapar outra. */
-export function storePositions(stores: Pick<MapStore, "id" | "country">[]): Map<string, LatLng> {
+/** Até onde a espiral procura terra, em vezes o raio do país. */
+const REACH = 4;
+
+/** `n` pontos em espiral à volta do centro, todos dentro do contorno (se o houver). */
+function spread(country: string, rings: Ring[], n: number): LatLng[] {
+  const [lat, lng, radius] = COUNTRY[country]!;
+  let best: LatLng[] = [];
+  // País estreito: se não couberem todos, tenta outra vez com os pontos mais juntos
+  for (let scale = 1; scale > 0.05 && best.length < n; scale *= 0.7) {
+    const found: LatLng[] = [];
+    for (let i = 0; found.length < n; i++) {
+      const r = radius * scale * Math.sqrt((i + 0.5) / Math.max(n, 6));
+      if (r > radius * REACH) break;
+      const a = i * GOLDEN_ANGLE;
+      const p = {
+        lat: lat + r * Math.sin(a),
+        lng: lng + (r * Math.cos(a)) / Math.max(0.35, Math.cos((lat * Math.PI) / 180)),
+      };
+      if (rings.length === 0 || inside(rings, p)) found.push(p);
+    }
+    if (found.length > best.length) best = found;
+  }
+  return best;
+}
+
+/** Espalha as lojas de cada país em espiral, sem caírem no mar nem no país do lado. */
+export function storePositions(
+  stores: Pick<MapStore, "id" | "country">[],
+  shapes: CountryShape[],
+): Map<string, LatLng> {
   const byCountry = new Map<string, string[]>();
   for (const s of stores) {
     if (!s.country || !COUNTRY[s.country]) continue;
@@ -59,15 +127,13 @@ export function storePositions(stores: Pick<MapStore, "id" | "country">[]): Map<
   }
   const out = new Map<string, LatLng>();
   for (const [country, ids] of byCountry) {
-    const [lat, lng, spread] = COUNTRY[country]!;
+    const shapeId = SHAPE_ID[country];
+    const shape = shapeId ? shapes.find((f) => f.id === shapeId) : undefined;
+    const at = spread(country, ringsOf(shape), ids.length);
     ids.sort();
     ids.forEach((id, i) => {
-      const r = spread * Math.sqrt((i + 0.5) / Math.max(ids.length, 6));
-      const a = i * GOLDEN_ANGLE;
-      out.set(id, {
-        lat: lat + r * Math.sin(a),
-        lng: lng + (r * Math.cos(a)) / Math.max(0.35, Math.cos((lat * Math.PI) / 180)),
-      });
+      const p = at[i % at.length];
+      if (p) out.set(id, p);
     });
   }
   return out;

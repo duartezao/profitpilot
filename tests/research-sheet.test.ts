@@ -10,8 +10,9 @@ import {
   appStatus, buildStores, filterFacebook, kpiLabel, marketCountries, NO_FB_FILTERS, storeState,
   type FbItem, type FbStoreRow,
 } from "@/lib/research-sheet/view";
+import { readMarkets } from "@/lib/research-sheet/markets";
 import {
-  listUnified, NO_UNIFIED_FILTERS, unifyStores, type UnifiedFilters, type UnifiedSort,
+  listUnified, NO_UNIFIED_FILTERS, unifyStores, type UnifiedFilters, type UnifiedSort, type UnifiedStore,
 } from "@/lib/research-sheet/unified";
 
 const STORES = ["Loja", "Domínio", "Mercado", "Nicho", "Anúncios ativos", "Estado"];
@@ -197,5 +198,31 @@ describe("lista única e link público", () => {
     const out = JSON.stringify([fb, publicEntries([entry]), unifyStores(publicMapData(google, false), fb)]);
     for (const secret of ["nota interna", "Loja Nossa", "ângulo secreto", "Membro", "Dono"]) assert.ok(!out.includes(secret), secret);
     assert.ok(out.includes("Colar"));
+  });
+});
+
+describe("mercados", () => {
+  const make = (country: string, n: number, over: Partial<UnifiedStore> = {}): UnifiedStore[] =>
+    Array.from({ length: n }, (_, i) => ({
+      host: `${country}${i}.com`, name: "", google: true, facebook: false, googleAds: 20, facebookAds: null,
+      countries: [country], niches: ["Moda"], companies: [], collections: 0, products: 0, winning: false,
+      state: "Ativa", rank: i, ...over,
+    }));
+  const reading = (stores: UnifiedStore[], niche?: string) =>
+    Object.fromEntries(readMarkets(stores, niche).map((m) => [m.country, m.reading]));
+
+  it("compara as lojas com o tamanho do país e com o que vende", () => {
+    const stores = [
+      ...make("IE", 40), ...make("FR", 120), ...make("DE", 60), ...make("IT", 50, { googleAds: 0 }), ...make("GR", 3),
+    ];
+    assert.deepEqual(reading(stores), { FR: "middle", DE: "opportunity", IT: "middle", IE: "crowded", GR: "few" });
+  });
+  it("não conta lojas inativas e sabe dizer que não sabe", () => {
+    const [m] = readMarkets([...make("PT", 9, { googleAds: null }), ...make("PT", 5, { state: "Inativa" })]);
+    assert.equal(m!.stores, 9);
+    assert.equal(m!.strong, null);
+  });
+  it("filtra por nicho", () => {
+    assert.deepEqual(readMarkets([...make("PT", 2), ...make("ES", 1, { niches: ["Casa"] })], "Casa").map((m) => m.country), ["ES"]);
   });
 });

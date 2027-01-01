@@ -22,7 +22,8 @@ import { cn } from "@/lib/utils";
 import { SearchFilters } from "./filter-pills";
 import { plural } from "./mapa/format";
 import { PrEntries } from "./pr-entries";
-import { PrHeader, prRoutes, Segment, type PrAccess } from "./pr-header";
+import { PrHeader, Segment, type PrAccess } from "./pr-header";
+import { prRoutes } from "./routes";
 import { SheetStatus } from "./sheet-status";
 
 const LABEL: Record<UnifiedFilter, string> = {
@@ -55,6 +56,7 @@ export function ListaClient({
   sheet,
   canEdit,
   canLink,
+  market,
   share,
   shared,
 }: PrAccess & {
@@ -63,6 +65,8 @@ export function ListaClient({
   sheet: SheetState | null;
   canEdit: boolean;
   canLink: boolean;
+  /** País escolhido nos mercados. */
+  market: string | null;
 }) {
   const [view, setView] = useState<"stores" | "entries">("stores");
   return (
@@ -85,7 +89,7 @@ export function ListaClient({
         status={!shared && <SheetStatus sheet={sheet} canLink={canLink} />}
       />
       {view === "stores" ? (
-        <StoresList stores={stores} shared={shared} />
+        <StoresList stores={stores} market={market} shared={shared} />
       ) : (
         <PrEntries rows={entries} canEdit={canEdit} shared={Boolean(shared)} />
       )}
@@ -93,9 +97,19 @@ export function ListaClient({
   );
 }
 
-function StoresList({ stores: all, shared }: { stores: UnifiedStore[]; shared: PrAccess["shared"] }) {
+function StoresList({
+  stores: all,
+  market,
+  shared,
+}: {
+  stores: UnifiedStore[];
+  market: string | null;
+  shared: PrAccess["shared"];
+}) {
   const [query, setQuery] = useState("");
-  const [filters, setFilters] = useState<UnifiedFilters>(NO_UNIFIED_FILTERS);
+  const [filters, setFilters] = useState<UnifiedFilters>(
+    market ? { ...NO_UNIFIED_FILTERS, market: [market], state: ["Ativa", "Em observação"] } : NO_UNIFIED_FILTERS,
+  );
   const [sort, setSort] = useState<UnifiedSort>("mixed");
   const [limit, setLimit] = useState(PAGE);
   const { stores, counts } = useMemo(() => listUnified(all, filters, query, sort), [all, filters, query, sort]);

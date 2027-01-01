@@ -4,7 +4,8 @@
  */
 import { findNamePositions, splitLegalForm } from "@/lib/competitor-search/legal-names";
 
-export type MarketSource = "tld" | "language" | "currency" | "shop_country";
+/** `list` = país dado pela equipa; uma nova leitura do site não o muda. */
+export type MarketSource = "tld" | "language" | "currency" | "shop_country" | "city" | "list";
 
 /** Só ccTLDs usados como país (.io, .co, .me, .ai… são genéricos na prática). */
 const TLD_COUNTRY: Record<string, string> = {
@@ -37,7 +38,29 @@ const KNOWN_COUNTRIES = new Set([
   "CN", "MT", "CY",
 ]);
 
-/** Fim do domínio → língua → moeda → país da loja. */
+/** Países onde a mesma língua vende; o primeiro é o que se assume sem mais indícios. */
+const SPOKEN_IN: Record<string, string[]> = {
+  de: ["DE", "AT", "CH"], nl: ["NL", "BE"], fr: ["FR", "BE", "CH", "CA"], it: ["IT", "CH"],
+  es: ["ES", "MX", "AR", "CL"], pt: ["PT", "BR"],
+  en: ["IE", "GB", "US", "CA", "AU", "NZ", "SG", "ZA", "IN"],
+};
+/** Países do euro que partilham a língua com um vizinho maior: a cidade no nome da loja desempata. */
+const EURO_CITIES: Record<string, string[]> = {
+  AT: ["wien", "vienna", "salzburg", "innsbruck", "graz"],
+  BE: ["bruxelles", "brussel", "brussels", "bruges", "brugge", "antwerpen", "antwerp", "liege", "namur"],
+  IE: ["dublin", "galway", "cork", "limerick", "kilkenny"],
+};
+
+function cityCountry(host: string, lang: string): string | null {
+  const words = host.split(".")[0]!.split("-");
+  for (const [country, cities] of Object.entries(EURO_CITIES)) {
+    if (!SPOKEN_IN[lang]?.includes(country)) continue;
+    if (cities.some((c) => words.some((w) => w.startsWith(c) || w.endsWith(c)))) return country;
+  }
+  return null;
+}
+
+/** Fim do domínio → língua (com a moeda e a cidade a desempatar) → moeda → país da loja. */
 export function resolveMarket(input: {
   host: string;
   lang?: string | null;
@@ -60,10 +83,11 @@ export function resolveMarket(input: {
     if (reg && KNOWN_COUNTRIES.has(reg) && !(lang === "en" && reg === "US")) {
       return { country: reg, source: "language" };
     }
-    // Suíça: língua partilhada com DE/FR/IT, a moeda desempata
-    if (currency === "CHF" && ["de", "fr", "it"].includes(lang)) {
-      return { country: "CH", source: "currency" };
-    }
+    // Língua de vários países (es + MXN = México): a moeda desempata; no euro, a cidade
+    const money = CURRENCY_COUNTRY[currency];
+    if (money && SPOKEN_IN[lang]?.includes(money)) return { country: money, source: "currency" };
+    const city = !currency || currency === "EUR" ? cityCountry(input.host, lang) : null;
+    if (city) return { country: city, source: "city" };
     const byLang = LANGUAGE_COUNTRY[lang];
     if (byLang) return { country: byLang, source: "language" };
   }
@@ -72,7 +96,9 @@ export function resolveMarket(input: {
   if (byCurrency) return { country: byCurrency, source: "currency" };
 
   const shop = input.shopCountry?.trim().toUpperCase();
-  if (shop && /^[A-Z]{2}$/.test(shop)) {
+  // É a morada do vendedor: só vale como mercado se lá se falar a língua da loja e, em euros, for a Irlanda
+  const sells = !lang || (SPOKEN_IN[lang]?.includes(shop ?? "") && (currency !== "EUR" || shop === "IE"));
+  if (shop && /^[A-Z]{2}$/.test(shop) && sells) {
     return { country: shop, source: "shop_country" };
   }
   return null;

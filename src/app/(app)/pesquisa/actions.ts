@@ -103,7 +103,7 @@ export async function createResearchItemAction(
     createdBy: new mongoose.Types.ObjectId(user.id),
   });
 
-  revalidatePath("/pesquisa");
+  revalidatePath("/pesquisa", "layout");
   return { ok: true, id: String(doc._id) };
 }
 
@@ -155,7 +155,7 @@ export async function updateResearchItemAction(
   );
 
   if (!result.matchedCount) return { error: "Entrada não encontrada." };
-  revalidatePath("/pesquisa");
+  revalidatePath("/pesquisa", "layout");
   return { ok: true };
 }
 
@@ -182,7 +182,7 @@ export async function deleteResearchItemAction(
   );
 
   if (!result.matchedCount) return { error: "Entrada não encontrada." };
-  revalidatePath("/pesquisa");
+  revalidatePath("/pesquisa", "layout");
   return { ok: true };
 }
 
@@ -201,7 +201,6 @@ export async function linkResearchSheetAction(url: string): Promise<{ error?: st
     console.error("[research-sheet] ligar", e);
     return { error: "Não foi possível ler a folha. Tenta outra vez." };
   }
-  revalidatePath("/pesquisa");
-  revalidatePath("/pesquisa/facebook");
+  revalidatePath("/pesquisa", "layout");
   return {};
 }

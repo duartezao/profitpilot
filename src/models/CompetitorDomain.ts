@@ -41,7 +41,7 @@ const CompetitorDomainSchema = new Schema(
     currency: { type: String, default: null },
     countrySource: {
       type: String,
-      enum: ["tld", "language", "currency", "shop_country", null],
+      enum: ["tld", "language", "currency", "shop_country", "city", "list", null],
       default: null,
     },
     adsCheckedAt: { type: Date, default: null },

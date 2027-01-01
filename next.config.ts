@@ -8,6 +8,13 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ["lucide-react"],
   },
+  // A Pesquisa PR abre sempre no globo, na app e no link partilhado.
+  async redirects() {
+    return [
+      { source: "/pesquisa", destination: "/pesquisa/facebook", permanent: false },
+      { source: "/partilha/:slug", destination: "/partilha/:slug/facebook", permanent: false },
+    ];
+  },
 };
 
 export default nextConfig;

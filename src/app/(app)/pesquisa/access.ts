@@ -17,10 +17,16 @@ export async function prMember() {
   };
 }
 
-export type StoreSearch = { searchParams: Promise<{ loja?: string | string[] }> };
+export type StoreSearch = { searchParams: Promise<{ loja?: string | string[]; pais?: string | string[] }> };
 
 /** «?loja=» — a loja em que se clicou na lista. */
 export async function storeParam(searchParams: StoreSearch["searchParams"]): Promise<string | null> {
   const { loja } = await searchParams;
   return typeof loja === "string" && loja.length <= 253 ? loja : null;
+}
+
+/** «?pais=» — o mercado em que se clicou. */
+export async function marketParam(searchParams: StoreSearch["searchParams"]): Promise<string | null> {
+  const { pais } = await searchParams;
+  return typeof pais === "string" && /^[A-Z]{2}$/.test(pais) ? pais : null;
 }

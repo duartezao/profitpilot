@@ -730,7 +730,7 @@ async function saveDomain(
   const now = new Date();
   const status = forced ?? v.status;
   const existing = await CompetitorDomain.findOne({ workspaceId: ws, host: v.host, deletedAt: null })
-    .select("_id companyId matchStatus companyConfirmed")
+    .select("_id companyId matchStatus companyConfirmed countrySource")
     .lean();
   const mine = Boolean(existing?.companyId && companyId && String(existing.companyId) === String(companyId));
   const byHand = Boolean(existing?.companyId && existing.companyConfirmed);
@@ -779,7 +779,7 @@ async function saveDomain(
     ...(v.state === "open"
       ? { brandName: v.brandName, language: v.lang, currency: v.currency, isActive: true }
       : { isActive: false }),
-    ...(v.country ? { country: v.country, countrySource: v.countrySource } : {}),
+    ...(v.country && existing?.countrySource !== "list" ? { country: v.country, countrySource: v.countrySource } : {}),
   };
   const discoverySource = source === "known" ? "google" : source === "ads" ? "transparency" : source;
   const doc = await CompetitorDomain.findOneAndUpdate(

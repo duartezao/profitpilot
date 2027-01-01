@@ -9,7 +9,7 @@ import world from "world-atlas/countries-110m.json";
 import type { LatLng } from "@/lib/competitor-search/geo";
 
 const topology = world as unknown as Topology<{ countries: GeometryCollection }>;
-const LAND = feature(topology, topology.objects.countries).features.filter(
+export const LAND = feature(topology, topology.objects.countries).features.filter(
   (f) => f.id !== "010", // Antártida
 );
 

@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { applyFilters, companyMatches, nicheAudiences, nicheCategories, NO_CAMPAIGN, NO_FILTERS, toggleFilter, UNKNOWN } from "@/lib/competitor-search/filters";
+import { geoContains } from "d3-geo";
+import { feature } from "topojson-client";
+import { storePositions, type CountryShape } from "@/lib/competitor-search/geo";
 import type { MapStore } from "@/lib/competitor-search/map-types";
 import {
   companyKey,
@@ -188,6 +192,34 @@ describe("mercado e sede", () => {
     assert.equal(m({ host: "a.com", lang: "en-US", currency: "AUD" }), "AU");
     assert.equal(m({ host: "a.com", lang: "en", currency: "EUR", shopCountry: "IE" }), "IE");
     assert.equal(m({ host: "a.io", lang: "en" }), undefined);
+    // A moeda e a cidade desempatam entre países com a mesma língua
+    assert.equal(m({ host: "a.com", lang: "es", currency: "MXN" }), "MX");
+    assert.equal(m({ host: "a.com", lang: "fr", currency: "CAD" }), "CA");
+    assert.equal(m({ host: "a.com", lang: "de", currency: "CHF" }), "CH");
+    assert.equal(m({ host: "emmasalzburg.com", lang: "de", currency: "EUR" }), "AT");
+    assert.equal(m({ host: "maria-wien.com", lang: "de", currency: "EUR" }), "AT");
+    assert.equal(m({ host: "mariebruxelles.com", lang: "nl", currency: "EUR" }), "BE");
+    assert.equal(m({ host: "marisalzburgo.com", lang: "es", currency: "EUR" }), "ES");
+    // A morada do vendedor não é o mercado
+    assert.equal(m({ host: "gracedublin.com", lang: "en", currency: "EUR", shopCountry: "PT" }), "IE");
+    assert.equal(m({ host: "a.com", lang: "en", currency: "EUR", shopCountry: "PT" }), undefined);
+  });
+
+  it("põe todas as lojas dentro do seu país", () => {
+    const world = JSON.parse(readFileSync("node_modules/world-atlas/countries-110m.json", "utf8"));
+    const shapes = (feature(world, world.objects.countries) as unknown as { features: CountryShape[] }).features;
+    const many = (country: string, n: number) => Array.from({ length: n }, (_, i) => ({ id: `${country}${i}`, country }));
+    const ids = { GB: "826", IT: "380", SE: "752", NZ: "554", IL: "376", US: "840", PT: "620", DE: "276" };
+    const at = storePositions(Object.keys(ids).flatMap((c) => many(c, 180)), shapes);
+    for (const [c, id] of Object.entries(ids)) {
+      const shape = shapes.find((s) => s.id === id);
+      const points = many(c, 180).map((s) => at.get(s.id)!);
+      // Na esfera as fronteiras são curvas: um ou outro ponto mesmo à beira pode ficar do lado de lá
+      const inside = points.filter((p) => geoContains(shape as never, [p.lng, p.lat])).length;
+      assert.ok(inside >= 176, `${c}: ${inside}`);
+      assert.equal(new Set(points.map((p) => `${p.lat},${p.lng}`)).size, 180, c);
+    }
+    assert.equal(storePositions(many("HK", 2), shapes).size, 2);
   });
 
   it("lê a morada junto ao nome", () => {

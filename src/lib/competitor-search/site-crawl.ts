@@ -153,8 +153,10 @@ export async function crawlSite(
   let shopCountry: string | null = null;
   let currency = meta.currency;
   const readMeta = async () => {
-    // Só interessa quando o endereço, a língua e a moeda não dizem o mercado
-    if (!isShopify || resolveMarket({ host, lang: meta.lang, currency })) return;
+    // Só interessa quando o endereço, a língua e a moeda não dizem o mercado. Em dólares também:
+    // lida a partir dos EUA, uma loja inglesa pode mostrar USD em vez da sua moeda
+    const market = resolveMarket({ host, lang: meta.lang, currency });
+    if (!isShopify || (market && !(market.source === "currency" && currency === "USD"))) return;
     const res = await safeGet(`${origin}/meta.json`, { timeoutMs: left(5000) });
     if (res?.status !== 200) return;
     try {

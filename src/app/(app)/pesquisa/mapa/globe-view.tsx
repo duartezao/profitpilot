@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { headquartersPosition, storePositions, type LatLng } from "@/lib/competitor-search/geo";
 import type { MapCompany, MapStore } from "@/lib/competitor-search/map-types";
-import { GlobeCanvas, type GlobeArc, type GlobePoint } from "./globe-canvas";
+import { GlobeCanvas, LAND, type GlobeArc, type GlobePoint } from "./globe-canvas";
 
 const COLOR = {
   confirmed: "#ececec",
@@ -28,7 +28,7 @@ export default function GlobeView({
   const storeRadius = stores.length > 200 ? 0.2 : 0.3;
 
   const { points, arcs } = useMemo(() => {
-    const at = storePositions(stores);
+    const at = storePositions(stores, LAND);
     const hq = new Map<string, LatLng>();
     for (const c of companies) {
       const pos = headquartersPosition(c.hqCountry, c.hqRegion);

@@ -20,6 +20,8 @@ export type UnifiedStore = {
   companies: Array<{ name: string; owner: string | null }>;
   collections: number;
   products: number;
+  /** Tem uma coleção ou produto ativo a bater o KPI. */
+  winning: boolean;
   state: "Ativa" | "Em observação" | "Inativa" | null;
   /** Posição no seu lado, do que tem mais anúncios para o que tem menos. */
   rank: number;
@@ -43,6 +45,7 @@ export function unifyStores(google: MapData, facebook: { stores: FbStoreRow[]; i
       companies: s.companyIds.flatMap((id) => companies.get(id) ?? []),
       collections: 0,
       products: 0,
+      winning: false,
       state: s.state === null ? null : s.state === "open" ? "Ativa" : "Inativa",
       rank: 0,
     });
@@ -62,6 +65,7 @@ export function unifyStores(google: MapData, facebook: { stores: FbStoreRow[]; i
       companies: both?.companies ?? [],
       collections: s.items.filter((i) => i.kind === "collection").length,
       products: s.items.filter((i) => i.kind === "product").length,
+      winning: s.tone === "winning",
       // A folha é verificada por pessoas: vale mais do que a leitura automática do site
       state: FB_STATE[s.tone],
       rank: 0,

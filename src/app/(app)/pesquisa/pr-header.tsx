@@ -7,14 +7,8 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import type { ShareLink } from "@/lib/competitor-search/share-rules";
 import { cn } from "@/lib/utils";
+import { prRoutes } from "./routes";
 import { ShareDialog } from "./share-dialog";
-
-/** Os três ecrãs da Pesquisa PR, dentro da app ou no link público. */
-export function prRoutes(shareSlug?: string) {
-  return shareSlug
-    ? { list: `/partilha/${shareSlug}`, facebook: `/partilha/${shareSlug}/facebook`, google: `/partilha/${shareSlug}/google` }
-    : { list: "/pesquisa", facebook: "/pesquisa/facebook", google: "/pesquisa/mapa" };
-}
 
 /** Quem abriu a página: membro da app, ou alguém com o link público. */
 export type PrAccess = {
@@ -32,14 +26,15 @@ export function PrHeader({
   status,
   actions,
 }: PrAccess & {
-  active: "list" | "facebook" | "google";
-  /** Na lista: troca entre lojas e PR. No globo é sempre Facebook / Google. */
+  active: "facebook" | "google" | "list" | "markets";
+  /** Na lista: troca entre lojas e PR; nos mercados: nada. No globo é sempre Facebook / Google. */
   segment?: ReactNode;
   status?: ReactNode;
   actions?: ReactNode;
 }) {
   const [dialog, setDialog] = useState(false);
   const routes = prRoutes(shared?.slug);
+  const onGlobe = active === "facebook" || active === "google";
   return (
     <div className="space-y-4">
       <PageHeader
@@ -60,14 +55,17 @@ export function PrHeader({
       />
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         <nav aria-label="Vista" className="flex gap-4">
+          <ViewLink href={routes.facebook} active={onGlobe}>
+            Globo
+          </ViewLink>
           <ViewLink href={routes.list} active={active === "list"}>
             Lista
           </ViewLink>
-          <ViewLink href={routes.facebook} active={active !== "list"}>
-            Globo
+          <ViewLink href={routes.markets} active={active === "markets"}>
+            Mercados
           </ViewLink>
         </nav>
-        {active === "list" ? (
+        {!onGlobe ? (
           segment
         ) : (
           <nav aria-label="Globo" className={SEGMENT}>

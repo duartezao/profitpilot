@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { storePositions } from "@/lib/competitor-search/geo";
 import type { FbStore, FbTone } from "@/lib/research-sheet/view";
-import { GlobeCanvas, type GlobePoint } from "../mapa/globe-canvas";
+import { GlobeCanvas, LAND, type GlobePoint } from "../mapa/globe-canvas";
 
 const COLOR: Record<FbTone, string> = {
   winning: "#4ade80",
@@ -22,7 +22,7 @@ export default function FacebookGlobe({
   onSelect: (host: string) => void;
 }) {
   const points = useMemo<GlobePoint[]>(() => {
-    const at = storePositions(stores.map((s) => ({ id: s.host, country: s.countries[0] ?? null })));
+    const at = storePositions(stores.map((s) => ({ id: s.host, country: s.countries[0] ?? null })), LAND);
     return stores.flatMap((s) => {
       const pos = at.get(s.host);
       if (!pos) return [];
