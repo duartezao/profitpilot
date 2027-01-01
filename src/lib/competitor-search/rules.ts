@@ -172,6 +172,23 @@ export type SiteFacts = {
   incomplete?: boolean;
 };
 
+/** Manter a empresa que a loja já tem, em vez de gravar o resultado desta verificação. */
+export function keepsCompany(s: {
+  status: MatchStatus | "no_owner";
+  /** A loja já tem empresa. */
+  hasCompany: boolean;
+  /** …e é a que está a ser verificada. */
+  mine: boolean;
+  wasConfirmed: boolean;
+  /** Confirmada por quem usa a app. */
+  byHand: boolean;
+}): boolean {
+  if (!s.hasCompany) return false;
+  if (s.byHand) return !(s.mine && s.status === "confirmed");
+  if (s.status === "no_owner") return true;
+  return !s.mine && (s.status === "probable" || s.wasConfirmed);
+}
+
 export function classifySite(f: SiteFacts): { status: MatchStatus; reason: string } {
   if (f.isDirectory) {
     return { status: "discarded", reason: "Fórum, revista ou diretório" };

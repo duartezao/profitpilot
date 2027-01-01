@@ -13,6 +13,7 @@ import { refreshCompanyAggregates, refreshDomainAds } from "@/lib/competitor-sea
 import { resolveHeadquarters, type Address } from "@/lib/competitor-search/places";
 import {
   buildQueries,
+  keepsCompany,
   MAX_SITES,
   mergeHits,
   normalizeHostname,
@@ -729,12 +730,20 @@ async function saveDomain(
   const now = new Date();
   const status = forced ?? v.status;
   const existing = await CompetitorDomain.findOne({ workspaceId: ws, host: v.host, deletedAt: null })
-    .select("_id companyId matchStatus")
+    .select("_id companyId matchStatus companyConfirmed")
     .lean();
-  const mine = existing?.companyId && companyId && String(existing.companyId) === String(companyId);
+  const mine = Boolean(existing?.companyId && companyId && String(existing.companyId) === String(companyId));
+  const byHand = Boolean(existing?.companyId && existing.companyConfirmed);
 
   if (status === "discarded") {
     if (!existing) return;
+    if (mine && byHand) {
+      await CompetitorDomain.updateOne(
+        { _id: existing._id },
+        { $set: { storeState: v.state, isActive: v.state === "open", lastScannedAt: now } },
+      );
+      return;
+    }
     if (companyId) await setLink(ws, companyId, existing._id, null, v);
     if (mine) {
       await CompetitorDomain.updateOne(
@@ -754,10 +763,13 @@ async function saveDomain(
   }
 
   // Loja sem dono visível agora, mas com dono já conhecido: só atualizar o estado
-  const keepOwner =
-    status === "no_owner"
-      ? Boolean(existing?.companyId)
-      : Boolean(existing?.companyId) && !mine && (status === "probable" || existing?.matchStatus === "confirmed");
+  const keepOwner = keepsCompany({
+    status,
+    hasCompany: Boolean(existing?.companyId),
+    mine,
+    wasConfirmed: existing?.matchStatus === "confirmed",
+    byHand,
+  });
 
   const facts = {
     storeState: v.state,
@@ -785,7 +797,9 @@ async function saveDomain(
   )
     .select("_id")
     .lean();
-  if (companyId && doc) await setLink(ws, companyId, doc._id, status as "confirmed" | "probable", v);
+  if (companyId && doc) {
+    await setLink(ws, companyId, doc._id, mine && byHand ? "confirmed" : (status as "confirmed" | "probable"), v);
+  }
 }
 
 async function setLink(

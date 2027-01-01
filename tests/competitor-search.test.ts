@@ -27,6 +27,7 @@ import {
   classifySite,
   findLeads,
   isExcludedHost,
+  keepsCompany,
   mergeHits,
   parseSearchInput,
   type SiteFacts,
@@ -358,6 +359,25 @@ describe("nomes que não são empresas (casos reais da importação)", () => {
     assert.deepEqual(names("Uitgever: Lumen Trading NV\nBrussel"), ["Lumen Trading NV"]);
     assert.deepEqual(names("Baltic Lumen SIA, Rīga"), ["Baltic Lumen SIA"]);
     assert.deepEqual(names("Operat de Polaris Enterprises Group LLC"), ["Polaris Enterprises Group LLC"]);
+  });
+});
+
+describe("empresa da loja", () => {
+  const base = { hasCompany: true, mine: false, wasConfirmed: false, byHand: false };
+  it("sem confirmação à mão, segue o que o site mostra", () => {
+    assert.ok(!keepsCompany({ ...base, hasCompany: false, status: "probable" }));
+    assert.ok(keepsCompany({ ...base, status: "no_owner" }));
+    assert.ok(keepsCompany({ ...base, status: "probable" }));
+    assert.ok(!keepsCompany({ ...base, status: "confirmed" }));
+    assert.ok(keepsCompany({ ...base, wasConfirmed: true, status: "confirmed" }));
+    assert.ok(!keepsCompany({ ...base, mine: true, wasConfirmed: true, status: "probable" }));
+  });
+  it("confirmada à mão nunca muda nem desce", () => {
+    for (const mine of [true, false]) {
+      for (const status of ["probable", "no_owner", "discarded"] as const) assert.ok(keepsCompany({ ...base, byHand: true, mine, status }));
+    }
+    assert.ok(keepsCompany({ ...base, byHand: true, status: "confirmed" }));
+    assert.ok(!keepsCompany({ ...base, byHand: true, mine: true, status: "confirmed" }));
   });
 });
 

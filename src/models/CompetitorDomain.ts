@@ -28,6 +28,8 @@ const CompetitorDomainSchema = new Schema(
       index: true,
     },
     matchReason: { type: String, default: null },
+    /** Empresa confirmada por quem usa a app: a verificação automática não a troca nem a põe em dúvida. */
+    companyConfirmed: { type: Boolean, default: false },
     /** Página onde o nome da empresa foi encontrado. */
     foundOn: { type: String, default: null },
     storeState: {
