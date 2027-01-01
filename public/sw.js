@@ -33,6 +33,8 @@ function shouldHandle(url, request) {
   if (url.origin !== self.location.origin) return false;
   if (request.method !== "GET") return false;
   if (url.pathname.startsWith("/api/")) return false;
+  // Links públicos: nunca guardar, senão continuavam a abrir depois de desligados
+  if (url.pathname.startsWith("/partilha/")) return false;
   if (url.pathname.includes("webpack-hmr")) return false;
   if (url.pathname.startsWith("/__nextjs")) return false;
 

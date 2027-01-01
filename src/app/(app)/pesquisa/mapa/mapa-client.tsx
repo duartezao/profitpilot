@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState, useTransition } from "react";
-import { Plus, RefreshCw, X } from "lucide-react";
+import { Plus, RefreshCw, Share2, X } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,12 +18,14 @@ import type { SearchProgress } from "@/lib/competitor-search/engine";
 import { applyFilters, companyMatches, FILTER_KEYS, NO_FILTERS, type Filters } from "@/lib/competitor-search/filters";
 import type { MapCompany, MapData, MapStore } from "@/lib/competitor-search/map-types";
 import { CREDITS_PER_COMPANY } from "@/lib/competitor-search/rules";
+import type { ShareLink } from "@/lib/competitor-search/share-rules";
 import { cn } from "@/lib/utils";
 import { searchCompetitorsAction, syncAllCompetitorsAction, type CompetitorActionState } from "./actions";
 import { CompanyDetail, DetailHeader } from "./company-detail";
 import { FilterBar } from "./filter-bar";
 import { headquarters, plural, totalAds, type Sort } from "./format";
 import { AddStoresDialog, QueueBar, useSearchQueue } from "./search-panel";
+import { ShareDialog } from "./share-dialog";
 import { StoreList } from "./store-list";
 
 const GlobeView = dynamic(() => import("./globe-view"), {
@@ -38,14 +40,26 @@ const GlobeView = dynamic(() => import("./globe-view"), {
 const NO_OWNER = "no-owner";
 type Row = { company: MapCompany; stores: MapStore[]; ads: number };
 
-export function MapaClient({ data, canEdit }: { data: MapData; canEdit: boolean }) {
+export function MapaClient({
+  data,
+  canEdit,
+  share,
+  shared,
+}: {
+  data: MapData;
+  canEdit: boolean;
+  /** Só para quem pode criar o link público. */
+  share?: { link: ShareLink | null };
+  /** Página pública: sem conta, só leitura. */
+  shared?: { showOwners: boolean };
+}) {
   const router = useRouter();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [sort, setSort] = useState<Sort>("stores");
   const [view, setView] = useState<"companies" | "stores">("companies");
-  const [dialog, setDialog] = useState<"add" | "sync" | null>(null);
+  const [dialog, setDialog] = useState<"add" | "sync" | "share" | null>(null);
   const [notice, setNotice] = useState<CompetitorActionState | null>(null);
   const [noticeCompany, setNoticeCompany] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -61,7 +75,7 @@ export function MapaClient({ data, canEdit }: { data: MapData; canEdit: boolean 
     },
     [router],
   );
-  const { status, refresh } = useSearchQueue(canEdit, onFinished);
+  const { status, refresh } = useSearchQueue(canEdit, onFinished, !shared);
 
   const run = useCallback(
     (action: () => Promise<CompetitorActionState>) =>
@@ -136,25 +150,40 @@ export function MapaClient({ data, canEdit }: { data: MapData; canEdit: boolean 
       <PageHeader
         title="Google Competitors"
         actions={
-          canEdit && (
+          (canEdit || share) && (
             <>
-              {data.companies.length > 0 && (
-                <Button variant="ghost" disabled={pending} onClick={() => setDialog("sync")}>
-                  <RefreshCw />
-                  Sincronizar
+              {share && (
+                <Button variant="ghost" onClick={() => setDialog("share")}>
+                  <Share2 />
+                  <span className="sr-only sm:not-sr-only">Partilhar</span>
                 </Button>
               )}
-              <Button onClick={() => setDialog("add")}>
-                <Plus />
-                Adicionar lojas
-              </Button>
+              {canEdit && data.companies.length > 0 && (
+                <Button variant="ghost" disabled={pending} onClick={() => setDialog("sync")}>
+                  <RefreshCw />
+                  <span className="sr-only sm:not-sr-only">Sincronizar</span>
+                </Button>
+              )}
+              {canEdit && (
+                <Button onClick={() => setDialog("add")}>
+                  <Plus />
+                  Adicionar lojas
+                </Button>
+              )}
             </>
           )
         }
       />
 
       {!empty && (
-        <FilterBar query={query} onQuery={setQuery} filters={filters} counts={counts} onChange={setFilters} />
+        <FilterBar
+          query={query}
+          onQuery={setQuery}
+          searchLabel={shared && !shared.showOwners ? "Empresa ou loja" : "Empresa, dono ou loja"}
+          filters={filters}
+          counts={counts}
+          onChange={setFilters}
+        />
       )}
 
       {status && <QueueBar status={status} />}
@@ -297,6 +326,13 @@ export function MapaClient({ data, canEdit }: { data: MapData; canEdit: boolean 
         onSearch={(text) => run(() => searchCompetitorsAction(text))}
         onOpenCompany={setSelectedId}
       />
+      {share && (
+        <ShareDialog
+          open={dialog === "share"}
+          onOpenChange={(open) => setDialog(open ? "share" : null)}
+          initial={share.link}
+        />
+      )}
       <Dialog open={dialog === "sync"} onOpenChange={(open) => setDialog(open ? "sync" : null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>

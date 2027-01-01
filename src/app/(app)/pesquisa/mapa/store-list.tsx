@@ -82,6 +82,7 @@ export function StoreList({
                   {s.reason && <span className="block text-muted-foreground">{s.reason}</span>}
                 </Fact>
                 {s.niche && <Fact label="Nicho">{s.niche}</Fact>}
+                {s.campaigns && s.campaigns.length > 0 && <Fact label="Campanha">{s.campaigns.join(", ")}</Fact>}
                 {s.advertisers.length > 0 && <Fact label="Anunciante">{s.advertisers.join(", ")}</Fact>}
                 <Fact label="Anúncios">{s.adsKnown ? s.activeAdCount.toLocaleString("pt-PT") : "Por verificar"}</Fact>
                 {s.lastCheckedAt && <Fact label="Verificada">{shortDate(s.lastCheckedAt)}</Fact>}

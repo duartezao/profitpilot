@@ -2,13 +2,13 @@ import type { MapCompany, MapStore } from "@/lib/competitor-search/map-types";
 
 /** Filtros do mapa (puro, usado no browser). */
 
-export const FILTER_KEYS = ["market", "niche", "ads", "hq", "audience", "status", "state"] as const;
+export const FILTER_KEYS = ["market", "niche", "campaign", "ads", "hq", "audience", "status", "state"] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 /** Vazio = sem filtro; várias opções do mesmo filtro somam-se. */
 export type Filters = Record<FilterKey, string[]>;
 
 export const NO_FILTERS: Filters = {
-  market: [], niche: [], ads: [], hq: [], audience: [], status: [], state: [],
+  market: [], niche: [], campaign: [], ads: [], hq: [], audience: [], status: [], state: [],
 };
 
 /** Põe ou tira uma opção. Nos anúncios os escalões incluem-se uns aos outros: só fica um. */
@@ -24,6 +24,8 @@ export function toggleFilter(filters: Filters, key: FilterKey, value: string): F
 
 /** Valor dos filtros para «não se sabe». */
 export const UNKNOWN = "?";
+/** Valor do filtro para lojas vistas sem nenhuma campanha. */
+export const NO_CAMPAIGN = "-";
 
 const NICHES: Array<[string, RegExp]> = [
   ["Moda", /\bmoda\b|vestuario|roupa interior|malhas|casacos|shapewear|loungewear|streetwear|\bmeias\b/],
@@ -76,6 +78,7 @@ export function facetValues(s: MapStore, hqByCompany: Map<string, string | null>
     hq: orUnknown([...new Set(s.companyIds.flatMap((id) => hqByCompany.get(id) ?? []))]),
     niche: orUnknown(nicheCategories(s.niche)),
     audience: orUnknown(nicheAudiences(s.niche)),
+    campaign: s.campaigns === null ? [UNKNOWN] : s.campaigns.length ? s.campaigns : [NO_CAMPAIGN],
     ads: orUnknown(adLevels(s)),
     status: [s.status],
     state: one(s.state),

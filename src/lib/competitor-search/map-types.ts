@@ -19,6 +19,8 @@ export type MapStore = {
   companyIds: string[];
   brandName: string | null;
   niche: string | null;
+  /** Campanhas que a loja faz (Natal, Fecho da loja…); null = ainda não se sabe. */
+  campaigns: string[] | null;
   notes: string | null;
   advertisers: string[];
   country: string | null;

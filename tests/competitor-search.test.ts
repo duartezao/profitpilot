@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { applyFilters, companyMatches, nicheAudiences, nicheCategories, NO_FILTERS, toggleFilter } from "@/lib/competitor-search/filters";
+import { applyFilters, companyMatches, nicheAudiences, nicheCategories, NO_CAMPAIGN, NO_FILTERS, toggleFilter, UNKNOWN } from "@/lib/competitor-search/filters";
 import type { MapStore } from "@/lib/competitor-search/map-types";
 import {
   companyKey,
@@ -32,6 +32,7 @@ import {
   type SiteFacts,
 } from "@/lib/competitor-search/rules";
 import { isPublicAddress } from "@/lib/competitor-search/safe-fetch";
+import { isShareSlug, publicMapData, shareName } from "@/lib/competitor-search/share-rules";
 
 const NAME = "Nordlicht Commerce LLC";
 const names = (t: string) => extractLegalNames(t).map((n) => n.name);
@@ -266,7 +267,7 @@ describe("limites de pedidos", () => {
 
 describe("filtros do mapa", () => {
   const store = (id: string, x: Partial<MapStore>): MapStore => ({
-    id, host: `${id}.com`, companyIds: [], brandName: null, niche: null, notes: null, advertisers: [],
+    id, host: `${id}.com`, companyIds: [], brandName: null, niche: null, campaigns: null, notes: null, advertisers: [],
     country: null, status: "confirmed", reason: null, foundOn: null, state: "open", activeAdCount: 0,
     adsKnown: false, creativeCount: 0, landingUrls: [], lastCheckedAt: null, ...x,
   });
@@ -301,6 +302,20 @@ describe("filtros do mapa", () => {
     const { counts } = applyFilters(all, { ...NO_FILTERS, market: ["DE"] }, hq);
     assert.equal(counts.market.get("ES"), 2);
     assert.equal(counts.niche.get("Moda"), 1);
+  });
+
+  it("filtra por campanha e separa «nenhuma» de «não se sabe»", () => {
+    const all = [
+      store("a", { campaigns: ["Natal", "Saldos"] }),
+      store("b", { campaigns: ["Saldos"] }),
+      store("c", { campaigns: [] }),
+      store("d", {}),
+    ];
+    const ids = (v: string[]) => applyFilters(all, { ...NO_FILTERS, campaign: v }, new Map()).stores.map((s) => s.id).join("");
+    assert.equal(ids(["Saldos"]), "ab");
+    assert.equal(ids(["Natal"]), "a");
+    assert.equal(ids([NO_CAMPAIGN]), "c");
+    assert.equal(ids([UNKNOWN]), "d");
   });
 
   it("encontra a empresa pelo nome ou pelo dono, sem acentos", () => {
@@ -343,5 +358,33 @@ describe("nomes que não são empresas (casos reais da importação)", () => {
     assert.deepEqual(names("Uitgever: Lumen Trading NV\nBrussel"), ["Lumen Trading NV"]);
     assert.deepEqual(names("Baltic Lumen SIA, Rīga"), ["Baltic Lumen SIA"]);
     assert.deepEqual(names("Operat de Polaris Enterprises Group LLC"), ["Polaris Enterprises Group LLC"]);
+  });
+});
+
+describe("link público", () => {
+  it("faz um endereço legível e só aceita links com código", () => {
+    assert.equal(shareName(" Loja do João & Cª "), "loja-do-joao-c");
+    assert.equal(shareName("///"), "competitors");
+    assert.equal(shareName("a".repeat(39) + " bc"), "a".repeat(39));
+    assert.ok(isShareSlug("loja-do-joao-AbC_1234-xyz9876"));
+    assert.ok(!isShareSlug("loja-do-joao"));
+    assert.ok(!isShareSlug("a/../b-AbC_1234-xyz9876"));
+  });
+
+  it("nunca deixa sair notas; donos e anunciantes só se pedido", () => {
+    const data = {
+      companies: [
+        { id: "c", name: "X LLC", ownerName: "Dono", hqCountry: "US", hqRegion: null, hqSource: null, lastSearchedAt: "a", nextSyncAt: "b" },
+      ],
+      stores: [
+        { id: "s", host: "x.com", companyIds: ["c"], notes: "interno", reason: "motivo", advertisers: ["Pessoa"] } as unknown as MapStore,
+      ],
+    };
+    const closed = JSON.stringify(publicMapData(data, false));
+    for (const secret of ["Dono", "interno", "motivo", "Pessoa"]) assert.ok(!closed.includes(secret), secret);
+    const open = publicMapData(data, true);
+    assert.equal(open.companies[0]!.ownerName, "Dono");
+    assert.deepEqual(open.stores[0]!.advertisers, ["Pessoa"]);
+    assert.equal(open.stores[0]!.notes, null);
   });
 });

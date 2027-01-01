@@ -28,8 +28,12 @@ const QUIET_ABOVE = 5;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Estado da fila; com a página aberta, também a faz avançar. */
-export function useSearchQueue(canEdit: boolean, onFinished: (latest: SearchProgress | null) => void) {
+/** Estado da fila; com a página aberta, também a faz avançar. Desligado na página pública. */
+export function useSearchQueue(
+  canEdit: boolean,
+  onFinished: (latest: SearchProgress | null) => void,
+  enabled = true,
+) {
   const [status, setStatus] = useState<QueueStatus | null>(null);
   const lastDone = useRef<string | null>(null);
   const finished = useRef(onFinished);
@@ -58,13 +62,14 @@ export function useSearchQueue(canEdit: boolean, onFinished: (latest: SearchProg
   const active = status ? status.ready + status.running.length > 0 : false;
 
   useEffect(() => {
+    if (!enabled) return;
     const first = setTimeout(() => void refresh(), 0);
     const timer = setInterval(() => void refresh(), active ? 3000 : 30_000);
     return () => {
       clearTimeout(first);
       clearInterval(timer);
     };
-  }, [active, refresh]);
+  }, [active, enabled, refresh]);
 
   useEffect(() => {
     if (!active || !canEdit) return;

@@ -10,11 +10,14 @@ import {
   enqueueWeeklySync,
 } from "@/lib/competitor-search/engine";
 import { parseSearchInput } from "@/lib/competitor-search/rules";
+import { createShare, deleteShare, setShareOwners, getShare } from "@/lib/competitor-search/share";
+import type { ShareLink } from "@/lib/competitor-search/share-rules";
 import { connectToDatabase } from "@/lib/db";
 import { roleRank } from "@/lib/rbac";
 import { CompetitorCompany } from "@/models/CompetitorCompany";
 
 export type CompetitorActionState = { error?: string; message?: string };
+export type ShareActionState = { share: ShareLink | null } | { error: string };
 
 const MAX_LINES = 2000;
 const NO_KEY = "Sem a chave do Serper só dá para pesquisar por link da loja, não por nome.";
@@ -95,4 +98,36 @@ export async function removeCompanyAction(companyId: string): Promise<Competitor
   );
   revalidatePath("/pesquisa/mapa");
   return { message: "Empresa removida." };
+}
+
+/** Abrir dados para fora da equipa: só dono ou admin. */
+async function shareAdmin(): Promise<{ ws: string; userId: string } | { error: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Sessão inválida." };
+  if (roleRank(user.role) < roleRank("admin")) return { error: "Sem permissão." };
+  return { ws: user.workspaceId, userId: user.id };
+}
+
+export async function createShareAction(name: string, showOwners: boolean): Promise<ShareActionState> {
+  const auth = await shareAdmin();
+  if ("error" in auth) return auth;
+  const share = await createShare(auth.ws, auth.userId, String(name), showOwners === true);
+  revalidatePath("/pesquisa/mapa");
+  return { share };
+}
+
+export async function setShareOwnersAction(showOwners: boolean): Promise<ShareActionState> {
+  const auth = await shareAdmin();
+  if ("error" in auth) return auth;
+  await setShareOwners(auth.ws, showOwners === true);
+  revalidatePath("/pesquisa/mapa");
+  return { share: await getShare(auth.ws) };
+}
+
+export async function deleteShareAction(): Promise<ShareActionState> {
+  const auth = await shareAdmin();
+  if ("error" in auth) return auth;
+  await deleteShare(auth.ws);
+  revalidatePath("/pesquisa/mapa");
+  return { share: null };
 }

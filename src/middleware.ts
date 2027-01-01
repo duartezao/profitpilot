@@ -68,6 +68,18 @@ export function middleware(request: NextRequest) {
     return applySecurityHeaders(NextResponse.next());
   }
 
+  // Link público do Google Competitors: o código no endereço é validado na página.
+  // Só leitura: nada que não seja abrir a página passa daqui.
+  if (pathname.startsWith("/partilha/")) {
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return applySecurityHeaders(new NextResponse(null, { status: 405 }));
+    }
+    const response = applySecurityHeaders(NextResponse.next());
+    response.headers.set("Referrer-Policy", "no-referrer");
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+    return response;
+  }
+
   const authed = hasSession(request);
 
   // /login e /registo: NÃO redirecionar só porque existe cookie.

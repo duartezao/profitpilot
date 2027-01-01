@@ -49,6 +49,8 @@ const CompetitorDomainSchema = new Schema(
     activeAdCount: { type: Number, default: 0 },
     advertisers: { type: [String], default: [] },
     niche: { type: String, trim: true, default: null },
+    /** Campanhas de saldos vistas na loja; null = não se sabe, [] = nenhuma. */
+    campaigns: { type: [String], default: null },
     notes: { type: String, trim: true, default: null },
     discoverySource: {
       type: String,

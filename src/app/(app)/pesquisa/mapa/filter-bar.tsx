@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {
   FILTER_KEYS,
+  NO_CAMPAIGN,
   NO_FILTERS,
   toggleFilter,
   UNKNOWN,
@@ -24,6 +25,7 @@ import { cn } from "@/lib/utils";
 const LABEL: Record<FilterKey, string> = {
   market: "País",
   niche: "Nicho",
+  campaign: "Campanha",
   ads: "Anúncios",
   hq: "Sede",
   audience: "Público",
@@ -59,10 +61,14 @@ function optionLabel(key: FilterKey, value: string): string {
   const fixed = FIXED[key]?.find(([v]) => v === value)?.[1];
   if (fixed) return fixed;
   if (value === UNKNOWN) return "Por saber";
+  if (value === NO_CAMPAIGN) return "Sem campanha";
   return key === "market" || key === "hq" ? countryName(value) : value;
 }
 
 type Counts = FilterResult["counts"];
+
+/** «Sem campanha» e «Por saber» ficam no fim. */
+const rank = (v: string) => (v === UNKNOWN ? 2 : v === NO_CAMPAIGN ? 1 : 0);
 
 function options(key: FilterKey, counts: Counts, chosen: string[]): string[] {
   const present = counts[key];
@@ -70,7 +76,7 @@ function options(key: FilterKey, counts: Counts, chosen: string[]): string[] {
     ? FIXED[key].map(([v]) => v).filter((v) => present.has(v))
     : [...present.keys()].sort(
         (a, b) =>
-          Number(a === UNKNOWN) - Number(b === UNKNOWN) ||
+          rank(a) - rank(b) ||
           present.get(b)! - present.get(a)! ||
           optionLabel(key, a).localeCompare(optionLabel(key, b), "pt"),
       );
@@ -81,11 +87,13 @@ function options(key: FilterKey, counts: Counts, chosen: string[]): string[] {
 export function FilterBar({
   query,
   onQuery,
+  searchLabel,
   filters,
   counts,
   onChange,
 }: {
   query: string;
+  searchLabel: string;
   onQuery: (q: string) => void;
   filters: Filters;
   counts: Counts;
@@ -100,8 +108,8 @@ export function FilterBar({
         <input
           value={query}
           onChange={(e) => onQuery(e.target.value)}
-          aria-label="Procurar empresa, dono ou loja"
-          placeholder="Empresa, dono ou loja"
+          aria-label={`Procurar: ${searchLabel}`}
+          placeholder={searchLabel}
           className="h-9 w-full rounded-full bg-muted pl-10 pr-4 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-accent/40"
         />
       </div>

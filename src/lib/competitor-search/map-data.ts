@@ -112,6 +112,7 @@ export async function getCompetitorMapData(workspaceId: string): Promise<MapData
       companyIds: [...(owners.get(String(d._id)) ?? [])],
       brandName: d.brandName ?? null,
       niche: d.niche ?? null,
+      campaigns: d.campaigns ?? null,
       notes: d.notes ?? null,
       advertisers: d.advertisers ?? [],
       country: d.country ?? null,
