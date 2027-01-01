@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import type { ShareLink } from "@/lib/competitor-search/share-rules";
-import { createShareAction, deleteShareAction, setShareOwnersAction, type ShareActionState } from "./actions";
+import { createShareAction, deleteShareAction, setShareOwnersAction, type ShareActionState } from "./mapa/actions";
 
 export function ShareDialog({
   open,
@@ -68,8 +68,8 @@ export function ShareDialog({
         <DialogHeader>
           <DialogTitle>Partilhar</DialogTitle>
           <DialogDescription>
-            Quem tiver o link vê as empresas e as lojas sem precisar de conta. Não consegue alterar nada nem ver o
-            resto da app.
+            Quem tiver o link vê a lista e os globos do Google e do Facebook, com coleções e produtos, sem precisar de
+            conta. Não vê notas nem para que loja tua é cada coleção, e não consegue alterar nada.
           </DialogDescription>
         </DialogHeader>
 

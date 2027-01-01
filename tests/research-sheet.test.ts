@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { facetFilter, facetOptions, toggleChoice } from "@/lib/facets";
+import { nicheCategories } from "@/lib/competitor-search/filters";
+import type { MapData } from "@/lib/competitor-search/map-types";
+import { publicEntries, publicFacebookData, publicMapData } from "@/lib/competitor-search/share-rules";
+import type { ResearchItemView } from "@/lib/research";
 import { cellDate, cellDomain, cellNumber, cellText, parseSheet, SheetError, sheetIdFrom } from "@/lib/research-sheet/parse";
 import {
-  appStatus, buildStores, filterFacebook, kpiLabel, marketCountries, NO_FB_FILTERS, niches, storeState,
+  appStatus, buildStores, filterFacebook, kpiLabel, marketCountries, NO_FB_FILTERS, storeState,
   type FbItem, type FbStoreRow,
 } from "@/lib/research-sheet/view";
+import {
+  listUnified, NO_UNIFIED_FILTERS, unifyStores, type UnifiedFilters, type UnifiedSort,
+} from "@/lib/research-sheet/unified";
 
 const STORES = ["Loja", "Domínio", "Mercado", "Nicho", "Anúncios ativos", "Estado"];
 const ITEMS = (link: string) => ["ID", "Categoria", "Loja (domínio)", link, "Status", "Reach", "Ainda ativa?", "Género", "Data encontrada"];
@@ -96,9 +103,10 @@ describe("Facebook Competitors", () => {
     assert.deepEqual(marketCountries("ES / LATAM"), ["ES"]);
     assert.deepEqual(marketCountries("FIN"), ["FI"]);
     for (const none of ["Multi", "EU", ""]) assert.deepEqual(marketCountries(none), []);
-    assert.deepEqual(niches("Home & Decor / General Fashion"), ["General Fashion", "Home & Decor"]);
-    assert.deepEqual(niches("Quilted Bags & Home"), ["Quilted Bags & Home"]);
-    assert.deepEqual(niches("Geral"), ["Outros"]);
+    assert.deepEqual(nicheCategories("Home & Decor / General Fashion"), ["Moda", "Casa"]);
+    assert.deepEqual(nicheCategories("Quilted Bags & Home"), ["Malas", "Casa"]);
+    assert.deepEqual(nicheCategories("Saúde & Wellness"), ["Saúde e bem-estar"]);
+    assert.deepEqual(nicheCategories("Geral"), ["Outros"]);
     assert.equal(storeState("Activa"), "Ativa");
     assert.equal(kpiLabel("QUASE A BATER"), "Quase a bater");
     assert.deepEqual(["Nova", "Observação", "Em criativos", "Winner", "Inativa", "Morta"].map(appStatus), [
@@ -137,5 +145,57 @@ describe("filtros com várias opções", () => {
     assert.deepEqual(facetOptions(new Map([["?", 9], ["x", 1]]), ["z"], (v) => v, { last: ["?"] }).map((o) => o.value), ["z", "x", "?"]);
     assert.deepEqual(toggleChoice({ a: ["x"] }, "a", "y", true), { a: ["y"] });
     assert.deepEqual(toggleChoice({ a: ["x"] }, "a", "x"), { a: [] });
+  });
+});
+
+describe("lista única e link público", () => {
+  const google = {
+    companies: [{ id: "c", name: "Empresa LLC", ownerName: "Dono", lastSearchedAt: null, nextSyncAt: null }],
+    stores: [
+      { host: "so-google.com", brandName: null, companyIds: ["c"], country: "DE", niche: "Moda (Mulher)", adsKnown: true, activeAdCount: 5, state: "open", advertisers: [], notes: null, reason: null },
+      { host: "duas.com", brandName: null, companyIds: [], country: "FR", niche: "Joalharia (Mulher)", adsKnown: true, activeAdCount: 9, state: "open", advertisers: [], notes: null, reason: null },
+      { host: "sem-dados.com", brandName: null, companyIds: [], country: null, niche: null, adsKnown: false, activeAdCount: 0, state: null, advertisers: [], notes: null, reason: null },
+    ],
+  } as unknown as MapData;
+  const row = (host: string, over: Partial<FbStoreRow>): FbStoreRow => ({
+    host, name: "", market: "", niche: "", model: "", signals: "", productCount: null, activeAds: null,
+    monthlyVisits: null, age: "", bestCategory: "", priceRange: "", state: "Activa", checkedAt: null, notes: "nota interna", ...over,
+  });
+  const facebook = {
+    stores: [
+      row("duas.com", { name: "Duas", market: "IT", niche: "Home & Decor", activeAds: 50000 }),
+      row("so-facebook.com", { name: "Só Facebook", market: "DE", niche: "General Fashion", activeAds: 70000, state: "Inativa" }),
+    ],
+    items: [],
+  };
+  const all = unifyStores(google, facebook);
+  const hosts = (f: Partial<UnifiedFilters>, q = "", sort: UnifiedSort = "mixed") =>
+    listUnified(all, { ...NO_UNIFIED_FILTERS, ...f }, q, sort).stores.map((s) => s.host);
+
+  it("uma loja que está nos dois lados aparece uma vez, com os dois números", () => {
+    assert.equal(all.length, 4);
+    const s = all.find((x) => x.host === "duas.com")!;
+    assert.deepEqual([s.google, s.facebook, s.googleAds, s.facebookAds], [true, true, 9, 50000]);
+    assert.deepEqual(s.countries, ["IT", "FR"]);
+    assert.deepEqual(s.niches, ["Casa", "Joalharia"]);
+    assert.equal(all.find((x) => x.host === "sem-dados.com")!.googleAds, null);
+  });
+  it("o mesmo nicho apanha lojas dos dois lados", () => {
+    assert.deepEqual(hosts({ niche: ["Moda"] }).sort(), ["so-facebook.com", "so-google.com"]);
+    assert.deepEqual(hosts({ source: ["both"] }), ["duas.com"]);
+    assert.deepEqual(hosts({ source: ["google"], market: ["DE"] }), ["so-google.com"]);
+  });
+  it("mistura os lados e deixa as inativas para o fim", () => {
+    assert.deepEqual(hosts({}), ["duas.com", "so-google.com", "sem-dados.com", "so-facebook.com"]);
+    assert.deepEqual(hosts({}, "", "facebook").slice(0, 2), ["so-facebook.com", "duas.com"]);
+    assert.deepEqual(hosts({}, "dono"), ["so-google.com"]);
+  });
+  it("o link público não leva notas, donos, ângulos nem a loja de destino", () => {
+    const item = { id: "1", kind: "product", name: "Colar", host: "duas.com", targetStore: "Loja Nossa", market: "", niche: "", kpi: "", active: true } as unknown as FbItem;
+    const fb = publicFacebookData({ ...facebook, items: [item] });
+    const entry = { id: "1", name: "Colar", notes: "nota interna", angle: "ângulo secreto", createdByName: "Membro" } as unknown as ResearchItemView;
+    const out = JSON.stringify([fb, publicEntries([entry]), unifyStores(publicMapData(google, false), fb)]);
+    for (const secret of ["nota interna", "Loja Nossa", "ângulo secreto", "Membro", "Dono"]) assert.ok(!out.includes(secret), secret);
+    assert.ok(out.includes("Colar"));
   });
 });

@@ -1,4 +1,4 @@
-import { UNKNOWN } from "@/lib/competitor-search/filters";
+import { nicheCategories, UNKNOWN } from "@/lib/competitor-search/filters";
 import { facetFilter, type Chosen, type Counts } from "@/lib/facets";
 import type { ResearchStatus } from "@/lib/research-types";
 
@@ -92,27 +92,6 @@ export function marketCountries(market: string): string[] {
   return [...new Set(codes.map((c) => ISO[c] ?? c))].filter((c) => c.length === 2 && !NOT_A_COUNTRY.has(c));
 }
 
-const NICHES: Array<[string, RegExp]> = [
-  ["General Fashion", /fashion|\bmoda\b|sportswear/],
-  ["Joalharia", /joalh/],
-  ["Home & Decor", /home & decor|\bcasa\b/],
-  ["Quilted Bags & Home", /quilted/],
-  ["Calçado", /calcado/],
-  ["Malas", /\bmalas\b/],
-  ["Acessórios", /^acessorios/],
-  ["Beleza", /beleza/],
-  ["Saúde", /saude|suplement|wellness/],
-  ["Animais", /\bpets?\b|anima/],
-];
-
-/** «Home & Decor / General Fashion» → os dois. */
-export function niches(niche: string): string[] {
-  const t = plain(niche);
-  if (!t) return [];
-  const found = NICHES.filter(([, re]) => re.test(t)).map(([label]) => label);
-  return found.length ? found : ["Outros"];
-}
-
 const WINNING = "A bater";
 
 export function buildStores(rows: FbStoreRow[], items: FbItem[]): FbStore[] {
@@ -179,7 +158,7 @@ function facetsOf(s: FbStore): Record<FbFilter, string[]> {
   const live = s.items.filter((i) => i.active);
   return {
     market: orUnknown(s.countries),
-    niche: orUnknown([...new Set([s.niche, ...s.items.map((i) => i.niche)].flatMap(niches))]),
+    niche: orUnknown([...new Set([s.niche, ...s.items.map((i) => i.niche)].flatMap(nicheCategories))]),
     kpi: orUnknown([...new Set(live.map((i) => i.kpi).filter(Boolean))]),
     pr: [
       ...(s.items.some((i) => i.kind === "collection") ? ["collection"] : []),
@@ -211,7 +190,7 @@ export function filterFacebook(
       (i) =>
         (byStore(s) || byItem(i)) &&
         (!filters.market.length || orUnknown(marketCountries(i.market)).some((c) => filters.market.includes(c))) &&
-        (!filters.niche.length || orUnknown(niches(i.niche)).some((n) => filters.niche.includes(n))) &&
+        (!filters.niche.length || orUnknown(nicheCategories(i.niche)).some((n) => filters.niche.includes(n))) &&
         (!filters.kpi.length || (i.active && filters.kpi.includes(i.kpi || UNKNOWN))),
     ),
   );

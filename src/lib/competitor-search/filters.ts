@@ -21,17 +21,19 @@ export const UNKNOWN = "?";
 /** Valor do filtro para lojas vistas sem nenhuma campanha. */
 export const NO_CAMPAIGN = "-";
 
+/** Os mesmos nichos para o Google (em português) e para a folha do Facebook (meio inglês). */
 const NICHES: Array<[string, RegExp]> = [
-  ["Moda", /\bmoda\b|vestuario|roupa interior|malhas|casacos|shapewear|loungewear|streetwear|\bmeias\b/],
+  ["Moda", /\bmoda\b|fashion|sportswear|vestuario|roupa interior|malhas|casacos|shapewear|loungewear|streetwear|\bmeias\b/],
   ["Joalharia", /joalh|\bcobre\b|moissanite/],
   ["Calçado", /calcado/],
-  ["Malas", /\bmalas\b|\bsacos\b/],
+  ["Malas", /\bmalas\b|\bsacos\b|\bbags\b/],
   ["Acessórios", /acessori|chapeu|boina|luvas|relogio/],
-  ["Casa", /\bcasa\b|decor|candeeir|ilumina|jardim|cozinha|decanter|texteis/],
-  ["Gadgets", /gadget|tecnologia|automovel/],
-  ["Presentes e brinquedos", /presente|natal|sazonal|peluche|brinquedo/],
-  ["Saúde e bem-estar", /saude|bem-estar|ortopedic|terapeutic/],
-  ["Animais", /\bpet\b|animais de estimacao/],
+  ["Casa", /\bcasa\b|\bhome\b|decor|candeeir|ilumina|jardim|cozinha|decanter|texteis/],
+  ["Gadgets", /gadget|tecnologia|eletronica|\btech\b|automovel/],
+  ["Presentes e brinquedos", /presente|\bkids\b|natal|sazonal|peluche|brinquedo/],
+  ["Beleza", /beleza|cosmetic|skincare/],
+  ["Saúde e bem-estar", /saude|suplement|wellness|bem-estar|ortopedic|terapeutic/],
+  ["Animais", /\bpets?\b|animais de estimacao|^animais\b/],
 ];
 
 const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();

@@ -112,7 +112,7 @@ export async function createShareAction(name: string, showOwners: boolean): Prom
   const auth = await shareAdmin();
   if ("error" in auth) return auth;
   const share = await createShare(auth.ws, auth.userId, String(name), showOwners === true);
-  revalidatePath("/pesquisa/mapa");
+  revalidatePath("/pesquisa", "layout");
   return { share };
 }
 
@@ -120,7 +120,7 @@ export async function setShareOwnersAction(showOwners: boolean): Promise<ShareAc
   const auth = await shareAdmin();
   if ("error" in auth) return auth;
   await setShareOwners(auth.ws, showOwners === true);
-  revalidatePath("/pesquisa/mapa");
+  revalidatePath("/pesquisa", "layout");
   return { share: await getShare(auth.ws) };
 }
 
@@ -128,6 +128,6 @@ export async function deleteShareAction(): Promise<ShareActionState> {
   const auth = await shareAdmin();
   if ("error" in auth) return auth;
   await deleteShare(auth.ws);
-  revalidatePath("/pesquisa/mapa");
+  revalidatePath("/pesquisa", "layout");
   return { share: null };
 }

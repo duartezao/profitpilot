@@ -1,8 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { getCompetitorMapData } from "@/lib/competitor-search/map-data";
-import type { MapData } from "@/lib/competitor-search/map-types";
-import { isShareSlug, publicMapData, shareName, type ShareLink } from "@/lib/competitor-search/share-rules";
+import { isShareSlug, shareName, type ShareLink } from "@/lib/competitor-search/share-rules";
 import { connectToDatabase } from "@/lib/db";
 import { CompetitorShare } from "@/models/CompetitorShare";
 
@@ -39,12 +37,10 @@ export async function deleteShare(workspaceId: string): Promise<void> {
   await CompetitorShare.deleteOne({ workspaceId });
 }
 
-/** Dados para quem abre o link; null = link desligado ou inexistente. */
-export async function getSharedMap(slug: string): Promise<{ data: MapData; showOwners: boolean } | null> {
+/** De quem é o link; null = link desligado ou inexistente. */
+export async function openShare(slug: string): Promise<{ workspaceId: string; showOwners: boolean } | null> {
   if (!isShareSlug(slug)) return null;
   await connectToDatabase();
   const share = await CompetitorShare.findOne({ slug }).lean();
-  if (!share) return null;
-  const data = await getCompetitorMapData(String(share.workspaceId));
-  return { data: publicMapData(data, share.showOwners), showOwners: share.showOwners };
+  return share ? { workspaceId: String(share.workspaceId), showOwners: share.showOwners } : null;
 }

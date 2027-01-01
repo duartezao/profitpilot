@@ -1,21 +1,21 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
-import { roleRank } from "@/lib/rbac";
 import { getFacebookData } from "@/lib/research-sheet/data";
 import { getSheetState } from "@/lib/research-sheet/sync";
+import { prMember, storeParam, type StoreSearch } from "../access";
 import { FacebookClient } from "./facebook-client";
 
 export const metadata: Metadata = {
-  title: "Facebook Competitors · Pesquisa PR · ProfitPilot",
+  title: "Facebook · Pesquisa PR · ProfitPilot",
 };
 
 export const dynamic = "force-dynamic";
 
-export default async function FacebookCompetitorsPage() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-
-  const [data, sheet] = await Promise.all([getFacebookData(user.workspaceId), getSheetState(user.workspaceId)]);
-  return <FacebookClient data={data} sheet={sheet} canLink={roleRank(user.role) >= roleRank("admin")} />;
+export default async function FacebookPage({ searchParams }: StoreSearch) {
+  const { user, share, canLink } = await prMember();
+  const [data, sheet, host] = await Promise.all([
+    getFacebookData(user.workspaceId),
+    getSheetState(user.workspaceId),
+    storeParam(searchParams),
+  ]);
+  return <FacebookClient data={data} sheet={sheet} canLink={canLink} initialHost={host} share={share} />;
 }

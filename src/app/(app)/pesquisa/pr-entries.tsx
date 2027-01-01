@@ -4,19 +4,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ExternalLink,
-  Globe2,
   Pencil,
   Plus,
   Trash2,
   X,
 } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
-import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { UNKNOWN } from "@/lib/competitor-search/filters";
 import { countryName } from "@/lib/competitor-search/geo";
 import { facetFilter, facetOptions, toggleChoice, type Chosen } from "@/lib/facets";
-import type { SheetState } from "@/lib/research-sheet/sync";
 import type { ResearchItemView } from "@/lib/research";
 import {
   RESEARCH_GENDER_LABEL,
@@ -36,7 +33,6 @@ import {
   updateResearchItemAction,
 } from "./actions";
 import { SearchFilters } from "./filter-pills";
-import { SheetStatus } from "./sheet-status";
 
 type FormState = {
   kind: ResearchKind;
@@ -96,7 +92,7 @@ function parseNum(v: string): number | null {
 
 /** «C-0012 · Joalharia · Mulher», ou só o público nas entradas à mão. */
 const origin = (r: ResearchItemView) =>
-  [r.sheetRef, r.nicheLabel, r.gender !== "unknown" && r.genderLabel].filter(Boolean).join(" · ");
+  [r.sheetRef, r.niches.join(", "), r.gender !== "unknown" && r.genderLabel].filter(Boolean).join(" · ");
 
 const inputCls =
   "w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-accent";
@@ -145,16 +141,16 @@ const filterOption = (key: Filter, value: string) =>
 
 const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-export function PesquisaClient({
+/** Coleções e produtos: os da folha (só leitura) e os criados à mão. */
+export function PrEntries({
   rows: allRows,
-  sheet,
   canEdit,
-  canLink,
+  shared,
 }: {
   rows: ResearchItemView[];
-  sheet: SheetState | null;
   canEdit: boolean;
-  canLink: boolean;
+  /** Página pública. */
+  shared: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -247,34 +243,7 @@ export function PesquisaClient({
   }, [allRows]);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-4">
-      <PageHeader
-        title="Product & Collection Research"
-        description={<SheetStatus sheet={sheet} canLink={canLink} />}
-        actions={
-          <>
-            <Button variant="ghost" asChild>
-              <Link href="/pesquisa/mapa">
-                <Globe2 className="hidden sm:block" />
-                Google
-              </Link>
-            </Button>
-            <Button variant="ghost" asChild>
-              <Link href="/pesquisa/facebook">
-                <Globe2 className="hidden sm:block" />
-                Facebook
-              </Link>
-            </Button>
-            {canEdit && !formOpen && (
-              <Button onClick={() => setFormOpen(true)}>
-                <Plus />
-                Nova entrada
-              </Button>
-            )}
-          </>
-        }
-      />
-
+    <div className="space-y-4">
       {error && (
         <p className="rounded-lg border border-negative/30 bg-negative/10 px-3 py-2 text-sm text-negative">
           {error}
@@ -460,7 +429,7 @@ export function PesquisaClient({
         </form>
       )}
 
-      {!canEdit && (
+      {!canEdit && !shared && (
         <p className="rounded-lg border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">
           Só consulta — precisas de papel editor ou superior para adicionar.
         </p>
@@ -472,7 +441,7 @@ export function PesquisaClient({
           setQ(text);
           setLimit(PAGE);
         }}
-        searchLabel="Nome, loja ou notas"
+        searchLabel={shared ? "Nome ou loja" : "Nome, loja ou notas"}
         groups={FILTERS.map((key) => ({
           key,
           name: FILTER_LABEL[key],
@@ -484,9 +453,17 @@ export function PesquisaClient({
         onReset={() => changeFilters(NO_FILTERS)}
       />
 
-      <p className="text-xs text-muted-foreground">
-        {found.length.toLocaleString("pt-PT")} entrada{found.length === 1 ? "" : "s"}
-      </p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground">
+          {found.length.toLocaleString("pt-PT")} entrada{found.length === 1 ? "" : "s"}
+        </p>
+        {canEdit && !formOpen && (
+          <Button size="sm" onClick={() => setFormOpen(true)}>
+            <Plus />
+            Nova entrada
+          </Button>
+        )}
+      </div>
 
       {/* Desktop table */}
       <div className="hidden overflow-x-auto rounded-lg border border-border bg-surface lg:block">
@@ -502,7 +479,7 @@ export function PesquisaClient({
               <th className="px-3 py-3">KPI</th>
               <th className="px-3 py-3">Estado</th>
               <th className="px-3 py-3">Links</th>
-              <th className="px-3 py-3">Notes</th>
+              {!shared && <th className="px-3 py-3">Notes</th>}
               {canEdit && <th className="px-3 py-3" />}
             </tr>
           </thead>
@@ -586,9 +563,11 @@ export function PesquisaClient({
                     ) : null}
                   </div>
                 </td>
-                <td className="max-w-[200px] px-3 py-3 text-muted-foreground">
-                  <p className="line-clamp-2" title={row.notes || undefined}>{row.notes || "—"}</p>
-                </td>
+                {!shared && (
+                  <td className="max-w-[200px] px-3 py-3 text-muted-foreground">
+                    <p className="line-clamp-2" title={row.notes || undefined}>{row.notes || "—"}</p>
+                  </td>
+                )}
                 {canEdit && (
                   <td className="px-3 py-3">
                     {!row.sheetRef && (<div className="flex justify-end gap-1">
@@ -742,12 +721,14 @@ export function PesquisaClient({
         </div>
       )}
 
-      <p className="text-xs text-muted-foreground">
-        Atalho:{" "}
-        <Link href="/operacao" className="text-accent hover:underline">
-          Modo operação
-        </Link>
-      </p>
+      {!shared && (
+        <p className="text-xs text-muted-foreground">
+          Atalho:{" "}
+          <Link href="/operacao" className="text-accent hover:underline">
+            Modo operação
+          </Link>
+        </p>
+      )}
     </div>
   );
 }

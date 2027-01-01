@@ -68,7 +68,7 @@ export function middleware(request: NextRequest) {
     return applySecurityHeaders(NextResponse.next());
   }
 
-  // Link público do Google Competitors: o código no endereço é validado na página.
+  // Link público da Pesquisa PR: o código no endereço é validado na página.
   // Só leitura: nada que não seja abrir a página passa daqui.
   if (pathname.startsWith("/partilha/")) {
     if (request.method !== "GET" && request.method !== "HEAD") {

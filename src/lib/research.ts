@@ -12,7 +12,8 @@ import {
   type ResearchKind,
   type ResearchStatus,
 } from "@/lib/research-types";
-import { kpiLabel, marketCountries, niches } from "@/lib/research-sheet/view";
+import { nicheCategories } from "@/lib/competitor-search/filters";
+import { kpiLabel, marketCountries } from "@/lib/research-sheet/view";
 import type { CurrentUser } from "@/lib/auth";
 
 export type ResearchItemView = {
@@ -38,7 +39,6 @@ export type ResearchItemView = {
   sheetRef: string | null;
   countries: string[];
   niches: string[];
-  nicheLabel: string;
   kpi: string;
   /** null = não se sabe (entradas à mão). */
   active: boolean | null;
@@ -116,8 +116,7 @@ function toView(
     createdByName: createdById ? creatorNames.get(createdById) ?? null : null,
     sheetRef: doc.sheetRef ?? null,
     countries: marketCountries((doc.market ?? "").toUpperCase()),
-    niches: niches(doc.sheet?.niche ?? ""),
-    nicheLabel: doc.sheet?.niche ?? "",
+    niches: nicheCategories(doc.sheet?.niche ?? null),
     kpi: kpiLabel(doc.sheet?.kpiState ?? ""),
     active: doc.sheet?.stillActive ?? null,
     updatedAtIso: doc.updatedAt

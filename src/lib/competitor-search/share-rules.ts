@@ -1,4 +1,6 @@
 import type { MapData } from "@/lib/competitor-search/map-types";
+import type { ResearchItemView } from "@/lib/research";
+import type { FacebookData } from "@/lib/research-sheet/data";
 
 /** Regras do link público (puro). */
 
@@ -34,4 +36,17 @@ export function publicMapData(data: MapData, showOwners: boolean): MapData {
       advertisers: showOwners ? s.advertisers : [],
     })),
   };
+}
+
+/** Sem notas nem a loja nossa a que cada coleção se destina. */
+export function publicFacebookData(data: FacebookData): FacebookData {
+  return {
+    stores: data.stores.map((s) => ({ ...s, notes: "" })),
+    items: data.items.map((i) => ({ ...i, targetStore: "" })),
+  };
+}
+
+/** Sem notas, ângulos nem quem criou. */
+export function publicEntries(entries: ResearchItemView[]): ResearchItemView[] {
+  return entries.map((e) => ({ ...e, notes: "", angle: "", createdByName: null }));
 }

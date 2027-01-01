@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
-import { PesquisaClient } from "./pesquisa-client";
-import { getCurrentUser } from "@/lib/auth";
-import { roleRank } from "@/lib/rbac";
+import { getCompetitorMapData } from "@/lib/competitor-search/map-data";
 import { listResearchItems } from "@/lib/research";
+import { getFacebookData } from "@/lib/research-sheet/data";
 import { getSheetState } from "@/lib/research-sheet/sync";
+import { unifyStores } from "@/lib/research-sheet/unified";
+import { prMember } from "./access";
+import { ListaClient } from "./lista-client";
 
 export const metadata: Metadata = {
   title: "Pesquisa PR · ProfitPilot",
@@ -13,17 +14,21 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function PesquisaPage() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-
-  const [rows, sheet] = await Promise.all([listResearchItems(user), getSheetState(user.workspaceId)]);
-
+  const { user, canEdit, canLink, share } = await prMember();
+  const [google, facebook, entries, sheet] = await Promise.all([
+    getCompetitorMapData(user.workspaceId),
+    getFacebookData(user.workspaceId),
+    listResearchItems(user),
+    getSheetState(user.workspaceId),
+  ]);
   return (
-    <PesquisaClient
-      rows={rows}
+    <ListaClient
+      stores={unifyStores(google, facebook)}
+      entries={entries}
       sheet={sheet}
-      canEdit={roleRank(user.role) >= roleRank("editor")}
-      canLink={roleRank(user.role) >= roleRank("admin")}
+      canEdit={canEdit}
+      canLink={canLink}
+      share={share}
     />
   );
 }

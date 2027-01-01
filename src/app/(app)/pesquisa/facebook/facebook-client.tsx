@@ -2,8 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
-import { PageHeader } from "@/components/page-header";
-import { UNKNOWN } from "@/lib/competitor-search/filters";
+import { nicheCategories, UNKNOWN } from "@/lib/competitor-search/filters";
 import { countryName } from "@/lib/competitor-search/geo";
 import { facetOptions, toggleChoice } from "@/lib/facets";
 import type { FacebookData } from "@/lib/research-sheet/data";
@@ -24,6 +23,7 @@ import { SearchFilters } from "../filter-pills";
 import { DetailHeader } from "../mapa/company-detail";
 import { plural, shortDate } from "../mapa/format";
 import { Fact, Legend, ListRow, Out, Stat, Tab } from "../mapa/parts";
+import { PrHeader, type PrAccess } from "../pr-header";
 import { SheetStatus } from "../sheet-status";
 
 const FacebookGlobe = dynamic(() => import("./facebook-globe"), {
@@ -76,17 +76,22 @@ export function FacebookClient({
   data,
   sheet,
   canLink,
-}: {
+  initialHost,
+  share,
+  shared,
+}: PrAccess & {
   data: FacebookData;
   sheet: SheetState | null;
   canLink: boolean;
+  /** Loja aberta a partir da lista. */
+  initialHost: string | null;
 }) {
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<FbFilters>(NO_FB_FILTERS);
   const [view, setView] = useState<View>("stores");
   const [storeSort, setStoreSort] = useState<Sort>("ads");
   const [itemSort, setItemSort] = useState<Sort>("reach");
-  const [selectedHost, setSelectedHost] = useState<string | null>(null);
+  const [selectedHost, setSelectedHost] = useState<string | null>(initialHost);
 
   const all = useMemo(() => buildStores(data.stores, data.items), [data]);
   const { stores, items, counts } = useMemo(() => filterFacebook(all, filters, query), [all, filters, query]);
@@ -104,7 +109,12 @@ export function FacebookClient({
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-5">
-      <PageHeader title="Facebook Competitors" description={<SheetStatus sheet={sheet} canLink={canLink} />} />
+      <PrHeader
+        active="facebook"
+        share={share}
+        shared={shared}
+        status={!shared && <SheetStatus sheet={sheet} canLink={canLink} />}
+      />
 
       {!empty && (
         <SearchFilters
@@ -126,7 +136,7 @@ export function FacebookClient({
         />
       )}
 
-      <div className="grid min-w-0 gap-x-8 gap-y-6 xl:h-[max(480px,calc(100dvh-16.5rem))] xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid min-w-0 gap-x-8 gap-y-6 xl:h-[max(480px,calc(100dvh-17.5rem))] xl:grid-cols-[minmax(0,1fr)_340px]">
         <section aria-label="Globo" className="flex min-w-0 flex-col gap-4 xl:relative xl:block">
           <dl className="grid grid-cols-4 gap-3 xl:pointer-events-none xl:absolute xl:left-0 xl:top-2 xl:z-10 xl:grid-cols-1 xl:gap-6">
             <Stat label={stores.length === 1 ? "Loja" : "Lojas"} value={stores.length} />
@@ -234,7 +244,7 @@ function List({
               <ListRow
                 key={s.host}
                 title={s.name || s.host}
-                subtitle={[s.countries[0] ? countryName(s.countries[0]) : s.market, s.niche, s.tone === "off" && s.state]
+                subtitle={[s.countries[0] ? countryName(s.countries[0]) : s.market, nicheCategories(s.niche).join(", "), s.tone === "off" && s.state]
                   .filter(Boolean)
                   .join(" · ")}
                 value={
