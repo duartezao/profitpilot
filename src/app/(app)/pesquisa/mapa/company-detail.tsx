@@ -80,6 +80,7 @@ export function CompanyDetail({
         onBack={onBack}
         subtitle={
           <>
+            {company.ownerName && <p className="text-sm font-medium text-foreground">{company.ownerName}</p>}
             <p>
               Sede: {headquarters(company)}
               {company.hqSource === "legal_form" && " (estimada)"}

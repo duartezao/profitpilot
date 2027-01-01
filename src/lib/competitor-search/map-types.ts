@@ -3,6 +3,8 @@
 export type MapCompany = {
   id: string;
   name: string;
+  /** Nome ou alcunha de quem está por trás da empresa. */
+  ownerName: string | null;
   hqCountry: string | null;
   hqRegion: string | null;
   hqSource: "address" | "legal_form" | null;

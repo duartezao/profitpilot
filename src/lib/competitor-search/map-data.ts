@@ -136,6 +136,7 @@ export async function getCompetitorMapData(workspaceId: string): Promise<MapData
     .map((c) => ({
       id: String(c._id),
       name: c.legalName,
+      ownerName: c.ownerName || null,
       hqCountry: c.hqCountry ?? null,
       hqRegion: c.hqRegion ?? null,
       hqSource: (c.hqSource ?? null) as MapCompany["hqSource"],

@@ -1,4 +1,4 @@
-import type { MapStore } from "@/lib/competitor-search/map-types";
+import type { MapCompany, MapStore } from "@/lib/competitor-search/map-types";
 
 /** Filtros do mapa (puro, usado no browser). */
 
@@ -39,6 +39,11 @@ const NICHES: Array<[string, RegExp]> = [
 ];
 
 const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Procura no nome da empresa e no dono, sem ligar a acentos nem maiúsculas. */
+export function companyMatches(company: Pick<MapCompany, "name" | "ownerName">, query: string): boolean {
+  return plain(`${company.name} ${company.ownerName ?? ""}`).includes(plain(query.trim()));
+}
 
 /** «Moda & Calçado (Mulher)» → Moda, Calçado. Uma loja pode ter vários. */
 export function nicheCategories(niche: string | null): string[] {

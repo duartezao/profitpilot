@@ -100,8 +100,8 @@ export function FilterBar({
         <input
           value={query}
           onChange={(e) => onQuery(e.target.value)}
-          aria-label="Procurar empresa ou loja"
-          placeholder="Procurar empresa ou loja"
+          aria-label="Procurar empresa, dono ou loja"
+          placeholder="Empresa, dono ou loja"
           className="h-9 w-full rounded-full bg-muted pl-10 pr-4 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-accent/40"
         />
       </div>

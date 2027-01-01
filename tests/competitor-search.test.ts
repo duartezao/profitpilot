@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { applyFilters, nicheAudiences, nicheCategories, NO_FILTERS, toggleFilter } from "@/lib/competitor-search/filters";
+import { applyFilters, companyMatches, nicheAudiences, nicheCategories, NO_FILTERS, toggleFilter } from "@/lib/competitor-search/filters";
 import type { MapStore } from "@/lib/competitor-search/map-types";
 import {
   companyKey,
@@ -301,6 +301,14 @@ describe("filtros do mapa", () => {
     const { counts } = applyFilters(all, { ...NO_FILTERS, market: ["DE"] }, hq);
     assert.equal(counts.market.get("ES"), 2);
     assert.equal(counts.niche.get("Moda"), 1);
+  });
+
+  it("encontra a empresa pelo nome ou pelo dono, sem acentos", () => {
+    const c = { name: "BettencourtRosa LLC", ownerName: "João Rosa" };
+    assert.ok(companyMatches(c, "joao"));
+    assert.ok(companyMatches(c, " bettencourt "));
+    assert.ok(!companyMatches(c, "peka"));
+    assert.ok(!companyMatches({ name: "RR Commerce LLC", ownerName: null }, "null"));
   });
 
   it("põe e tira opções; nos anúncios só fica um escalão", () => {

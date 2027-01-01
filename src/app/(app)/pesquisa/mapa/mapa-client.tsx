@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { SearchProgress } from "@/lib/competitor-search/engine";
-import { applyFilters, FILTER_KEYS, NO_FILTERS, type Filters } from "@/lib/competitor-search/filters";
+import { applyFilters, companyMatches, FILTER_KEYS, NO_FILTERS, type Filters } from "@/lib/competitor-search/filters";
 import type { MapCompany, MapData, MapStore } from "@/lib/competitor-search/map-types";
 import { CREDITS_PER_COMPANY } from "@/lib/competitor-search/rules";
 import { cn } from "@/lib/utils";
@@ -86,15 +86,18 @@ export function MapaClient({ data, canEdit }: { data: MapData; canEdit: boolean 
   const companyNames = useMemo(() => new Map(data.companies.map((c) => [c.id, c.name])), [data.companies]);
   const hqByCompany = useMemo(() => new Map(data.companies.map((c) => [c.id, c.hqCountry])), [data.companies]);
   const q = query.trim().toLowerCase();
+  const found = useMemo(
+    () => new Set(q ? data.companies.filter((c) => companyMatches(c, q)).map((c) => c.id) : []),
+    [data.companies, q],
+  );
   const { stores, counts } = useMemo(() => {
     const matching = q
-      ? data.stores.filter(
-          (s) => s.host.includes(q) || s.companyIds.some((id) => companyNames.get(id)?.toLowerCase().includes(q)),
-        )
+      ? data.stores.filter((s) => s.host.includes(q) || s.companyIds.some((id) => found.has(id)))
       : data.stores;
     return applyFilters(matching, filters, hqByCompany);
-  }, [data.stores, companyNames, hqByCompany, filters, q]);
-  const filtering = Boolean(q) || FILTER_KEYS.some((k) => filters[k].length > 0);
+  }, [data.stores, hqByCompany, filters, found, q]);
+  const hasFilters = FILTER_KEYS.some((k) => filters[k].length > 0);
+  const filtering = Boolean(q) || hasFilters;
 
   const allRows = useMemo<Row[]>(() => {
     const byCompany = new Map<string, MapStore[]>();
@@ -118,7 +121,10 @@ export function MapaClient({ data, canEdit }: { data: MapData; canEdit: boolean 
       );
   }, [data.companies, stores, sort]);
 
-  const rows = filtering ? allRows.filter((r) => r.stores.length > 0) : allRows;
+  // Uma empresa ainda sem lojas também se encontra pelo nome ou pelo dono
+  const rows = filtering
+    ? allRows.filter((r) => r.stores.length > 0 || (!hasFilters && found.has(r.company.id)))
+    : allRows;
   const ownerless = stores.filter((s) => s.companyIds.length === 0);
   const selected = allRows.find((r) => r.company.id === selectedId) ?? null;
   const markets = new Set(stores.flatMap((s) => (s.country ? [s.country] : []))).size;
@@ -261,7 +267,7 @@ export function MapaClient({ data, canEdit }: { data: MapData; canEdit: boolean 
                     <ListRow
                       key={row.company.id}
                       title={row.company.name}
-                      subtitle={headquarters(row.company)}
+                      subtitle={[row.company.ownerName, headquarters(row.company)].filter(Boolean).join(" · ")}
                       stores={row.stores.length}
                       ads={row.ads}
                       onClick={() => setSelectedId(row.company.id)}

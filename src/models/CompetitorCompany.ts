@@ -12,6 +12,8 @@ const CompetitorCompanySchema = new Schema(
     legalNameKey: { type: String, required: true, index: true },
     entityId: { type: String, trim: true, default: null },
     registryCountry: { type: String, trim: true, default: null },
+    /** Quem está por trás da empresa (nome ou alcunha, posto à mão). */
+    ownerName: { type: String, trim: true, default: null },
     notes: { type: String, trim: true, default: "" },
     seedHosts: { type: [String], default: [] },
     lastScannedAt: { type: Date, default: null },
