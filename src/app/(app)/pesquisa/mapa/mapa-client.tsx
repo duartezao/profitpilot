@@ -24,6 +24,7 @@ import { searchCompetitorsAction, syncAllCompetitorsAction, type CompetitorActio
 import { CompanyDetail, DetailHeader } from "./company-detail";
 import { FilterBar } from "./filter-bar";
 import { headquarters, plural, totalAds, type Sort } from "./format";
+import { Legend, ListRow, Stat, Tab } from "./parts";
 import { AddStoresDialog, QueueBar, useSearchQueue } from "./search-panel";
 import { ShareDialog } from "./share-dialog";
 import { StoreList } from "./store-list";
@@ -297,8 +298,8 @@ export function MapaClient({
                       key={row.company.id}
                       title={row.company.name}
                       subtitle={[row.company.ownerName, headquarters(row.company)].filter(Boolean).join(" · ")}
-                      stores={row.stores.length}
-                      ads={row.ads}
+                      value={plural(row.stores.length, "loja", "lojas")}
+                      detail={row.ads > 0 ? plural(row.ads, "anúncio", "anúncios") : null}
                       onClick={() => setSelectedId(row.company.id)}
                     />
                   ))}
@@ -306,8 +307,8 @@ export function MapaClient({
                     <ListRow
                       title="Lojas sem empresa"
                       subtitle="Nome da empresa por descobrir"
-                      stores={ownerless.length}
-                      ads={totalAds(ownerless)}
+                      value={plural(ownerless.length, "loja", "lojas")}
+                      detail={totalAds(ownerless) > 0 ? plural(totalAds(ownerless), "anúncio", "anúncios") : null}
                       onClick={() => setSelectedId(NO_OWNER)}
                     />
                   )}
@@ -362,77 +363,5 @@ export function MapaClient({
         </DialogContent>
       </Dialog>
     </div>
-  );
-}
-
-/** Número grande sem caixa, como na dashboard. */
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="flex min-w-0 flex-col-reverse">
-      <dt className="truncate text-xs text-muted-foreground xl:text-[13px]">{label}</dt>
-      <dd className="text-xl font-semibold leading-tight tracking-[-0.03em] tabular-nums text-foreground xl:text-3xl">
-        {value.toLocaleString("pt-PT")}
-      </dd>
-    </div>
-  );
-}
-
-function Legend({ className, label }: { className: string; label: string }) {
-  return (
-    <li className="flex items-center gap-1.5">
-      <span className={cn("h-2 w-2 rounded-full", className)} aria-hidden />
-      {label}
-    </li>
-  );
-}
-
-function Tab({ active, onClick, children }: { active: boolean; onClick: () => void; children: string }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "py-1 text-base tracking-tight",
-        active ? "font-semibold text-foreground" : "font-medium text-muted-foreground hover:text-foreground",
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
-function ListRow({
-  title,
-  subtitle,
-  stores,
-  ads,
-  onClick,
-}: {
-  title: string;
-  subtitle: string;
-  stores: number;
-  ads: number;
-  onClick: () => void;
-}) {
-  return (
-    <li>
-      <button
-        type="button"
-        onClick={onClick}
-        className="flex w-full items-center gap-3 rounded-[10px] px-3 py-2.5 text-left hover:bg-muted"
-      >
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium text-foreground">{title}</span>
-          <span className="block truncate text-xs text-muted-foreground">{subtitle}</span>
-        </span>
-        <span className="shrink-0 text-right tabular-nums">
-          <span className="block text-sm text-foreground">{plural(stores, "loja", "lojas")}</span>
-          {ads > 0 && (
-            <span className="block text-xs text-muted-foreground">{plural(ads, "anúncio", "anúncios")}</span>
-          )}
-        </span>
-      </button>
-    </li>
   );
 }

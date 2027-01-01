@@ -9,6 +9,8 @@ import { connectToDatabase } from "@/lib/db";
 import { roleRank } from "@/lib/rbac";
 import { ResearchItem } from "@/models/ResearchItem";
 import { resolveResearchDate } from "@/lib/research";
+import { SheetError, sheetIdFrom } from "@/lib/research-sheet/parse";
+import { linkResearchSheet } from "@/lib/research-sheet/sync";
 import {
   normalizeResearchGender,
   normalizeResearchKind,
@@ -131,6 +133,8 @@ export async function updateResearchItemAction(
       _id: data.id,
       workspaceId: new mongoose.Types.ObjectId(user.workspaceId),
       deletedAt: null,
+      // As da folha só se alteram na folha
+      sheetRef: null,
     },
     {
       $set: {
@@ -171,6 +175,8 @@ export async function deleteResearchItemAction(
       _id: id,
       workspaceId: new mongoose.Types.ObjectId(user.workspaceId),
       deletedAt: null,
+      // As da folha só se alteram na folha
+      sheetRef: null,
     },
     { $set: { deletedAt: new Date() } },
   );
@@ -178,4 +184,24 @@ export async function deleteResearchItemAction(
   if (!result.matchedCount) return { error: "Entrada não encontrada." };
   revalidatePath("/pesquisa");
   return { ok: true };
+}
+
+export async function linkResearchSheetAction(url: string): Promise<{ error?: string }> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (roleRank(user.role) < roleRank("admin")) {
+    return { error: "Só um administrador pode ligar a folha." };
+  }
+  const sheetId = sheetIdFrom(String(url ?? ""));
+  if (!sheetId) return { error: "Cola o link da folha do Google Sheets." };
+  try {
+    await linkResearchSheet(user.workspaceId, sheetId);
+  } catch (e) {
+    if (e instanceof SheetError) return { error: e.message };
+    console.error("[research-sheet] ligar", e);
+    return { error: "Não foi possível ler a folha. Tenta outra vez." };
+  }
+  revalidatePath("/pesquisa");
+  revalidatePath("/pesquisa/facebook");
+  return {};
 }

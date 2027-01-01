@@ -1,11 +1,11 @@
+import { facetFilter, toggleChoice, type Chosen, type Counts } from "@/lib/facets";
 import type { MapCompany, MapStore } from "@/lib/competitor-search/map-types";
 
 /** Filtros do mapa (puro, usado no browser). */
 
 export const FILTER_KEYS = ["market", "niche", "campaign", "ads", "hq", "audience", "status", "state"] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
-/** Vazio = sem filtro; várias opções do mesmo filtro somam-se. */
-export type Filters = Record<FilterKey, string[]>;
+export type Filters = Chosen<FilterKey>;
 
 export const NO_FILTERS: Filters = {
   market: [], niche: [], campaign: [], ads: [], hq: [], audience: [], status: [], state: [],
@@ -13,13 +13,7 @@ export const NO_FILTERS: Filters = {
 
 /** Põe ou tira uma opção. Nos anúncios os escalões incluem-se uns aos outros: só fica um. */
 export function toggleFilter(filters: Filters, key: FilterKey, value: string): Filters {
-  const now = filters[key];
-  const next = now.includes(value)
-    ? now.filter((v) => v !== value)
-    : key === "ads"
-      ? [value]
-      : [...now, value];
-  return { ...filters, [key]: next };
+  return toggleChoice(filters, key, value, key === "ads");
 }
 
 /** Valor dos filtros para «não se sabe». */
@@ -88,7 +82,7 @@ export function facetValues(s: MapStore, hqByCompany: Map<string, string | null>
 export type FilterResult = {
   stores: MapStore[];
   /** Lojas por opção, contando já os outros filtros escolhidos. */
-  counts: Record<FilterKey, Map<string, number>>;
+  counts: Counts<FilterKey>;
 };
 
 export function applyFilters(
@@ -96,16 +90,6 @@ export function applyFilters(
   filters: Filters,
   hqByCompany: Map<string, string | null>,
 ): FilterResult {
-  const counts = Object.fromEntries(FILTER_KEYS.map((k) => [k, new Map()])) as FilterResult["counts"];
-  const out: MapStore[] = [];
-  for (const s of stores) {
-    const values = facetValues(s, hqByCompany);
-    const failed = FILTER_KEYS.filter((k) => filters[k].length > 0 && !filters[k].some((v) => values[k].includes(v)));
-    if (failed.length === 0) out.push(s);
-    for (const k of FILTER_KEYS) {
-      if (failed.some((f) => f !== k)) continue;
-      for (const v of values[k]) counts[k].set(v, (counts[k].get(v) ?? 0) + 1);
-    }
-  }
-  return { stores: out, counts };
+  const { items, counts } = facetFilter(stores, FILTER_KEYS, filters, (s) => facetValues(s, hqByCompany));
+  return { stores: items, counts };
 }

@@ -1,11 +1,11 @@
 "use client";
 
-import { ChevronDown, ExternalLink } from "lucide-react";
-import type { ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import { countryName } from "@/lib/competitor-search/geo";
 import type { MapStore } from "@/lib/competitor-search/map-types";
 import { cn } from "@/lib/utils";
 import { plural, shortDate, type Sort } from "./format";
+import { Fact, Out } from "./parts";
 
 const STATUS: Record<MapStore["status"], { label: string; dot: string }> = {
   confirmed: { label: "Confirmada", dot: "bg-accent" },
@@ -111,30 +111,5 @@ export function StoreList({
         </li>
       ))}
     </ul>
-  );
-}
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <>
-      <dt>{label}</dt>
-      <dd className="min-w-0 break-words text-foreground">{children}</dd>
-    </>
-  );
-}
-
-function Out({ href, children }: { href: string; children: ReactNode }) {
-  // Só http(s): estes endereços vêm de páginas de terceiros
-  if (!/^https?:\/\//i.test(href)) return null;
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="inline-flex max-w-full items-center gap-1 text-foreground underline-offset-2 hover:underline"
-    >
-      <span className="truncate">{children}</span>
-      <ExternalLink className="h-3 w-3 shrink-0" />
-    </a>
   );
 }

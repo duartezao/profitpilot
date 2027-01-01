@@ -7,12 +7,16 @@ import {
   Globe2,
   Pencil,
   Plus,
-  Search,
   Trash2,
   X,
 } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 import { PageHeader } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
+import { UNKNOWN } from "@/lib/competitor-search/filters";
+import { countryName } from "@/lib/competitor-search/geo";
+import { facetFilter, facetOptions, toggleChoice, type Chosen } from "@/lib/facets";
+import type { SheetState } from "@/lib/research-sheet/sync";
 import type { ResearchItemView } from "@/lib/research";
 import {
   RESEARCH_GENDER_LABEL,
@@ -31,6 +35,8 @@ import {
   deleteResearchItemAction,
   updateResearchItemAction,
 } from "./actions";
+import { SearchFilters } from "./filter-pills";
+import { SheetStatus } from "./sheet-status";
 
 type FormState = {
   kind: ResearchKind;
@@ -88,6 +94,10 @@ function parseNum(v: string): number | null {
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
+/** «C-0012 · Joalharia · Mulher», ou só o público nas entradas à mão. */
+const origin = (r: ResearchItemView) =>
+  [r.sheetRef, r.nicheLabel, r.gender !== "unknown" && r.genderLabel].filter(Boolean).join(" · ");
+
 const inputCls =
   "w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-accent";
 const labelCls = "mb-1 block text-xs font-medium text-muted-foreground";
@@ -107,31 +117,64 @@ function statusTone(status: ResearchStatus): string {
   }
 }
 
+const FILTERS = ["kind", "status", "market", "niche", "kpi", "active"] as const;
+type Filter = (typeof FILTERS)[number];
+const NO_FILTERS: Chosen<Filter> = { kind: [], status: [], market: [], niche: [], kpi: [], active: [] };
+const FILTER_LABEL: Record<Filter, string> = {
+  kind: "Tipo",
+  status: "Estado",
+  market: "País",
+  niche: "Nicho",
+  kpi: "KPI",
+  active: "Ainda ativa",
+};
+/** Linhas de cada vez: a lista completa tem centenas. */
+const PAGE = 100;
+
+const orUnknown = (v: string[]) => (v.length ? v : [UNKNOWN]);
+const facetsOf = (r: ResearchItemView): Record<Filter, string[]> => ({
+  kind: [r.kindLabel],
+  status: [r.statusLabel],
+  market: orUnknown(r.countries),
+  niche: orUnknown(r.niches),
+  kpi: [r.kpi || UNKNOWN],
+  active: [r.active === null ? UNKNOWN : r.active ? "Sim" : "Não"],
+});
+const filterOption = (key: Filter, value: string) =>
+  value === UNKNOWN ? "Por saber" : key === "market" ? countryName(value) : value;
+
+const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
 export function PesquisaClient({
-  rows,
+  rows: allRows,
+  sheet,
   canEdit,
-  initialQ,
-  initialKind,
-  initialStatus,
+  canLink,
 }: {
   rows: ResearchItemView[];
+  sheet: SheetState | null;
   canEdit: boolean;
-  initialQ: string;
-  initialKind: ResearchKind | "all";
-  initialStatus: ResearchStatus | "all";
+  canLink: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(() => emptyForm());
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [q, setQ] = useState(initialQ);
-  const [kindFilter, setKindFilter] = useState<ResearchKind | "all">(
-    initialKind,
-  );
-  const [statusFilter, setStatusFilter] = useState<ResearchStatus | "all">(
-    initialStatus,
-  );
+  const [formOpen, setFormOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [limit, setLimit] = useState(PAGE);
+  const { items: found, counts } = useMemo(() => {
+    const text = plain(q.trim());
+    const searched = text
+      ? allRows.filter((r) =>
+          plain([r.sheetRef, r.name, r.market, r.angle, r.notes, r.storeLink, r.fbAdLink].join(" ")).includes(text),
+        )
+      : allRows;
+    return facetFilter(searched, FILTERS, filters, facetsOf);
+  }, [allRows, filters, q]);
+  const rows = found.slice(0, limit);
 
   const isEditing = Boolean(editingId);
 
@@ -139,20 +182,9 @@ export function PesquisaClient({
     setForm((prev) => ({ ...prev, ...patch }));
   }
 
-  function applyFilters(next?: {
-    q?: string;
-    kind?: ResearchKind | "all";
-    status?: ResearchStatus | "all";
-  }) {
-    const params = new URLSearchParams();
-    const nextQ = next?.q ?? q;
-    const nextKind = next?.kind ?? kindFilter;
-    const nextStatus = next?.status ?? statusFilter;
-    if (nextQ.trim()) params.set("q", nextQ.trim());
-    if (nextKind !== "all") params.set("kind", nextKind);
-    if (nextStatus !== "all") params.set("status", nextStatus);
-    const qs = params.toString();
-    router.push(qs ? `/pesquisa?${qs}` : "/pesquisa");
+  function changeFilters(next: Chosen<Filter>) {
+    setFilters(next);
+    setLimit(PAGE);
   }
 
   function run(action: () => Promise<{ error?: string }>) {
@@ -161,8 +193,7 @@ export function PesquisaClient({
       const result = await action();
       if (result.error) setError(result.error);
       else {
-        setForm(emptyForm());
-        setEditingId(null);
+        closeForm();
         router.refresh();
       }
     });
@@ -195,36 +226,52 @@ export function PesquisaClient({
   function startEdit(row: ResearchItemView) {
     setEditingId(row.id);
     setForm(fromRow(row));
+    setFormOpen(true);
     setError(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  function cancelEdit() {
+  function closeForm() {
     setEditingId(null);
     setForm(emptyForm());
+    setFormOpen(false);
     setError(null);
   }
 
   const markets = useMemo(() => {
     const set = new Set<string>();
-    for (const r of rows) {
+    for (const r of allRows) {
       if (r.market) set.add(r.market);
     }
     return [...set].sort((a, b) => a.localeCompare(b, "pt"));
-  }, [rows]);
+  }, [allRows]);
 
   return (
     <div className="mx-auto max-w-7xl space-y-4">
       <PageHeader
         title="Product & Collection Research"
+        description={<SheetStatus sheet={sheet} canLink={canLink} />}
         actions={
-          <Link
-            href="/pesquisa/mapa"
-            className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted"
-          >
-            <Globe2 className="h-4 w-4" />
-            Google Competitors
-          </Link>
+          <>
+            <Button variant="ghost" asChild>
+              <Link href="/pesquisa/mapa">
+                <Globe2 className="hidden sm:block" />
+                Google
+              </Link>
+            </Button>
+            <Button variant="ghost" asChild>
+              <Link href="/pesquisa/facebook">
+                <Globe2 className="hidden sm:block" />
+                Facebook
+              </Link>
+            </Button>
+            {canEdit && !formOpen && (
+              <Button onClick={() => setFormOpen(true)}>
+                <Plus />
+                Nova entrada
+              </Button>
+            )}
+          </>
         }
       />
 
@@ -234,7 +281,7 @@ export function PesquisaClient({
         </p>
       )}
 
-      {canEdit && (
+      {canEdit && formOpen && (
         <form
           onSubmit={submitForm}
           className="rounded-lg border border-border bg-surface p-4 sm:p-5"
@@ -243,16 +290,14 @@ export function PesquisaClient({
             <h2 className="text-sm font-semibold">
               {isEditing ? "Editar entrada" : "Nova entrada"}
             </h2>
-            {isEditing && (
-              <button
-                type="button"
-                onClick={cancelEdit}
-                className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-              >
-                <X className="h-3.5 w-3.5" />
-                Cancelar edição
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={closeForm}
+              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" />
+              {isEditing ? "Cancelar edição" : "Fechar"}
+            </button>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -421,89 +466,44 @@ export function PesquisaClient({
         </p>
       )}
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
-        <div className="min-w-0 flex-1">
-          <label className={labelCls}>Pesquisar</label>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              className={cn(inputCls, "pl-9")}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") applyFilters({ q });
-              }}
-              placeholder="Nome, market, notas…"
-            />
-          </div>
-        </div>
-        <div>
-          <label className={labelCls}>Tipo</label>
-          <select
-            className={inputCls}
-            value={kindFilter}
-            onChange={(e) => {
-              const v = e.target.value as ResearchKind | "all";
-              setKindFilter(v);
-              applyFilters({ kind: v });
-            }}
-          >
-            <option value="all">Todos</option>
-            {RESEARCH_KINDS.map((k) => (
-              <option key={k} value={k}>
-                {RESEARCH_KIND_LABEL[k]}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className={labelCls}>Estado</label>
-          <select
-            className={inputCls}
-            value={statusFilter}
-            onChange={(e) => {
-              const v = e.target.value as ResearchStatus | "all";
-              setStatusFilter(v);
-              applyFilters({ status: v });
-            }}
-          >
-            <option value="all">Todos</option>
-            {RESEARCH_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {RESEARCH_STATUS_LABEL[s]}
-              </option>
-            ))}
-          </select>
-        </div>
-        <button
-          type="button"
-          onClick={() => applyFilters()}
-          className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-muted"
-        >
-          Filtrar
-        </button>
-      </div>
+      <SearchFilters
+        query={q}
+        onQuery={(text) => {
+          setQ(text);
+          setLimit(PAGE);
+        }}
+        searchLabel="Nome, loja ou notas"
+        groups={FILTERS.map((key) => ({
+          key,
+          name: FILTER_LABEL[key],
+          chosen: filters[key],
+          options: facetOptions(counts[key], filters[key], (v) => filterOption(key, v), { last: [UNKNOWN] }),
+          onToggle: (v) => changeFilters(toggleChoice(filters, key, v)),
+          onClear: () => changeFilters({ ...filters, [key]: [] }),
+        }))}
+        onReset={() => changeFilters(NO_FILTERS)}
+      />
 
       <p className="text-xs text-muted-foreground">
-        {rows.length} entrada{rows.length === 1 ? "" : "s"}
+        {found.length.toLocaleString("pt-PT")} entrada{found.length === 1 ? "" : "s"}
       </p>
 
       {/* Desktop table */}
       <div className="hidden overflow-x-auto rounded-lg border border-border bg-surface lg:block">
-        <table className="w-full min-w-[960px] text-sm">
+        <table className="w-full min-w-[1000px] text-sm">
           <thead>
             <tr className="text-left text-xs font-medium text-muted-foreground">
-              <th className="px-4 py-3">Date</th>
-              <th className="px-4 py-3">Nome</th>
-              <th className="px-4 py-3">Tipo</th>
-              <th className="px-4 py-3 text-right">Reach</th>
-              <th className="px-4 py-3 text-right">Days</th>
-              <th className="px-4 py-3">Market</th>
-              <th className="px-4 py-3">Gender</th>
-              <th className="px-4 py-3">Estado</th>
-              <th className="px-4 py-3">Links</th>
-              <th className="px-4 py-3">Notes</th>
-              {canEdit && <th className="px-4 py-3" />}
+              <th className="px-3 py-3">Date</th>
+              <th className="px-3 py-3">Nome</th>
+              <th className="px-3 py-3">Tipo</th>
+              <th className="px-3 py-3 text-right">Reach</th>
+              <th className="px-3 py-3 text-right">Days</th>
+              <th className="px-3 py-3">Market</th>
+              <th className="px-3 py-3">KPI</th>
+              <th className="px-3 py-3">Estado</th>
+              <th className="px-3 py-3">Links</th>
+              <th className="px-3 py-3">Notes</th>
+              {canEdit && <th className="px-3 py-3" />}
             </tr>
           </thead>
           <tbody>
@@ -513,7 +513,7 @@ export function PesquisaClient({
                   colSpan={canEdit ? 11 : 10}
                   className="px-4 py-8 text-center text-muted-foreground"
                 >
-                  Ainda sem research. Adiciona a primeira entrada em cima.
+                  {allRows.length > 0 ? "Nada encontrado. Experimenta tirar um filtro." : "Ainda sem research."}
                 </td>
               </tr>
             )}
@@ -522,11 +522,12 @@ export function PesquisaClient({
                 key={row.id}
                 className="border-t border-border hover:bg-muted/60"
               >
-                <td className="px-4 py-3 tabular-nums text-muted-foreground whitespace-nowrap">
+                <td className="px-3 py-3 tabular-nums text-muted-foreground whitespace-nowrap">
                   {row.researchedAtLabel}
                 </td>
-                <td className="px-4 py-3">
+                <td className="min-w-[220px] px-3 py-3">
                   <p className="font-medium">{row.name}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{origin(row)}</p>
                   {row.angle && (
                     <p className="mt-0.5 text-xs text-muted-foreground">
                       {row.angle}
@@ -538,18 +539,18 @@ export function PesquisaClient({
                     </p>
                   )}
                 </td>
-                <td className="px-4 py-3 text-muted-foreground">
+                <td className="px-3 py-3 text-muted-foreground">
                   {row.kindLabel}
                 </td>
-                <td className="px-4 py-3 text-right tabular-nums">
+                <td className="px-3 py-3 text-right tabular-nums">
                   {row.reach != null ? row.reach.toLocaleString("pt-PT") : "—"}
                 </td>
-                <td className="px-4 py-3 text-right tabular-nums">
+                <td className="px-3 py-3 text-right tabular-nums">
                   {row.activeDays != null ? row.activeDays : "—"}
                 </td>
-                <td className="px-4 py-3">{row.market || "—"}</td>
-                <td className="px-4 py-3">{row.genderLabel}</td>
-                <td className="px-4 py-3">
+                <td className="px-3 py-3">{row.market || "—"}</td>
+                <td className="whitespace-nowrap px-3 py-3 text-muted-foreground">{row.kpi || "—"}</td>
+                <td className="px-3 py-3">
                   <span
                     className={cn(
                       "inline-flex rounded-full border px-2 py-0.5 text-xs font-medium",
@@ -559,7 +560,7 @@ export function PesquisaClient({
                     {row.statusLabel}
                   </span>
                 </td>
-                <td className="px-4 py-3">
+                <td className="px-3 py-3">
                   <div className="flex flex-col gap-1">
                     {row.fbAdLink ? (
                       <a
@@ -585,12 +586,12 @@ export function PesquisaClient({
                     ) : null}
                   </div>
                 </td>
-                <td className="max-w-[220px] px-4 py-3 text-muted-foreground">
-                  <p className="line-clamp-2">{row.notes || "—"}</p>
+                <td className="max-w-[200px] px-3 py-3 text-muted-foreground">
+                  <p className="line-clamp-2" title={row.notes || undefined}>{row.notes || "—"}</p>
                 </td>
                 {canEdit && (
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-1">
+                  <td className="px-3 py-3">
+                    {!row.sheetRef && (<div className="flex justify-end gap-1">
                       <button
                         type="button"
                         title="Editar"
@@ -617,7 +618,7 @@ export function PesquisaClient({
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
-                    </div>
+                    </div>)}
                   </td>
                 )}
               </tr>
@@ -630,7 +631,7 @@ export function PesquisaClient({
       <div className="space-y-3 lg:hidden">
         {rows.length === 0 && (
           <p className="rounded-lg border border-border bg-surface px-4 py-8 text-center text-sm text-muted-foreground">
-            Ainda sem research.
+            {allRows.length > 0 ? "Nada encontrado." : "Ainda sem research."}
           </p>
         )}
         {rows.map((row) => (
@@ -645,6 +646,7 @@ export function PesquisaClient({
                   {row.kindLabel} · {row.researchedAtLabel}
                   {row.market ? ` · ${row.market}` : ""}
                 </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{origin(row)}</p>
               </div>
               <span
                 className={cn(
@@ -668,8 +670,8 @@ export function PesquisaClient({
                 <p className="tabular-nums">{row.activeDays ?? "—"}</p>
               </div>
               <div>
-                <p className="text-xs text-muted-foreground">Gender</p>
-                <p>{row.genderLabel}</p>
+                <p className="text-xs text-muted-foreground">KPI</p>
+                <p>{row.kpi || "—"}</p>
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Ângulo</p>
@@ -703,10 +705,10 @@ export function PesquisaClient({
             )}
 
             {row.notes && (
-              <p className="mt-3 text-sm text-muted-foreground">{row.notes}</p>
+              <p className="mt-3 line-clamp-4 break-words text-sm text-muted-foreground">{row.notes}</p>
             )}
 
-            {canEdit && (
+            {canEdit && !row.sheetRef && (
               <div className="mt-3 flex gap-2 border-t border-border pt-3">
                 <button
                   type="button"
@@ -731,6 +733,14 @@ export function PesquisaClient({
           </div>
         ))}
       </div>
+
+      {found.length > limit && (
+        <div className="text-center">
+          <Button variant="secondary" onClick={() => setLimit(limit + PAGE)}>
+            Mostrar mais ({(found.length - limit).toLocaleString("pt-PT")})
+          </Button>
+        </div>
+      )}
 
       <p className="text-xs text-muted-foreground">
         Atalho:{" "}

@@ -12,6 +12,7 @@ import {
   type ResearchKind,
   type ResearchStatus,
 } from "@/lib/research-types";
+import { kpiLabel, marketCountries, niches } from "@/lib/research-sheet/view";
 import type { CurrentUser } from "@/lib/auth";
 
 export type ResearchItemView = {
@@ -33,6 +34,14 @@ export type ResearchItemView = {
   status: ResearchStatus;
   statusLabel: string;
   createdByName: string | null;
+  /** ID na folha Google; null = criada aqui à mão. */
+  sheetRef: string | null;
+  countries: string[];
+  niches: string[];
+  nicheLabel: string;
+  kpi: string;
+  /** null = não se sabe (entradas à mão). */
+  active: boolean | null;
   updatedAtIso: string;
 };
 
@@ -53,6 +62,13 @@ function toView(
     status?: string | null;
     createdBy?: mongoose.Types.ObjectId | null;
     updatedAt?: Date;
+    sheetRef?: string | null;
+    sheet?: {
+      niche?: string | null;
+      status?: string | null;
+      kpiState?: string | null;
+      stillActive?: boolean | null;
+    } | null;
   },
   creatorNames: Map<string, string>,
 ): ResearchItemView {
@@ -96,8 +112,14 @@ function toView(
     notes: (doc.notes ?? "").trim(),
     angle: (doc.angle ?? "").trim(),
     status,
-    statusLabel: RESEARCH_STATUS_LABEL[status],
+    statusLabel: doc.sheet?.status || RESEARCH_STATUS_LABEL[status],
     createdByName: createdById ? creatorNames.get(createdById) ?? null : null,
+    sheetRef: doc.sheetRef ?? null,
+    countries: marketCountries((doc.market ?? "").toUpperCase()),
+    niches: niches(doc.sheet?.niche ?? ""),
+    nicheLabel: doc.sheet?.niche ?? "",
+    kpi: kpiLabel(doc.sheet?.kpiState ?? ""),
+    active: doc.sheet?.stillActive ?? null,
     updatedAtIso: doc.updatedAt
       ? new Date(doc.updatedAt).toISOString()
       : researchedAt.toISOString(),
@@ -106,39 +128,12 @@ function toView(
 
 export async function listResearchItems(
   user: Pick<CurrentUser, "workspaceId">,
-  opts?: {
-    kind?: ResearchKind | "all";
-    status?: ResearchStatus | "all";
-    q?: string;
-    limit?: number;
-  },
 ): Promise<ResearchItemView[]> {
   await connectToDatabase();
   const wsId = new mongoose.Types.ObjectId(user.workspaceId);
-  const filter: Record<string, unknown> = {
-    workspaceId: wsId,
-    deletedAt: null,
-  };
-
-  if (opts?.kind && opts.kind !== "all") filter.kind = opts.kind;
-  if (opts?.status && opts.status !== "all") filter.status = opts.status;
-
-  const q = opts?.q?.trim();
-  if (q) {
-    const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-    filter.$or = [
-      { name: rx },
-      { market: rx },
-      { notes: rx },
-      { angle: rx },
-      { fbAdLink: rx },
-      { storeLink: rx },
-    ];
-  }
-
-  const rows = await ResearchItem.find(filter)
+  const rows = await ResearchItem.find({ workspaceId: wsId, deletedAt: null })
     .sort({ researchedAt: -1, createdAt: -1 })
-    .limit(Math.min(Math.max(opts?.limit ?? 200, 1), 500))
+    .limit(5000)
     .lean();
 
   const creatorIds = [
@@ -161,7 +156,13 @@ export async function listResearchItems(
     ]),
   );
 
-  return rows.map((r) => toView(r, creatorNames));
+  // No mesmo dia, as criadas à mão primeiro: as da folha chegam às dezenas
+  return rows
+    .map((r) => toView(r, creatorNames))
+    .sort(
+      (a, b) =>
+        b.researchedAtKey.localeCompare(a.researchedAtKey) || Number(a.sheetRef !== null) - Number(b.sheetRef !== null),
+    );
 }
 
 export function resolveResearchDate(dateKey?: string | null): Date {

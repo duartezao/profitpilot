@@ -1,5 +1,26 @@
 import mongoose, { Schema } from "mongoose";
 
+/** Colunas que só existem na folha Google. */
+const SheetFieldsSchema = new Schema(
+  {
+    domain: { type: String, default: "" },
+    niche: { type: String, default: "" },
+    /** Estado tal como está na folha (Nova, Observação, Em criativos…). */
+    status: { type: String, default: "" },
+    kpiState: { type: String, default: "" },
+    kpiRatio: { type: Number, default: null },
+    storeAds: { type: Number, default: null },
+    monthlyVisits: { type: Number, default: null },
+    trend: { type: String, default: "" },
+    price: { type: Number, default: null },
+    model: { type: String, default: "" },
+    targetStore: { type: String, default: "" },
+    stillActive: { type: Boolean, default: null },
+    checkedAt: { type: Date, default: null },
+  },
+  { _id: false },
+);
+
 const ResearchItemSchema = new Schema(
   {
     workspaceId: {
@@ -38,6 +59,9 @@ const ResearchItemSchema = new Schema(
       default: "new",
       index: true,
     },
+    /** ID na folha Google (C-0001, P-0001). Com ele, só a sincronização altera a entrada. */
+    sheetRef: { type: String, default: null },
+    sheet: { type: SheetFieldsSchema, default: null },
     createdBy: {
       type: Schema.Types.ObjectId,
       ref: "User",
@@ -53,6 +77,11 @@ ResearchItemSchema.index({ workspaceId: 1, kind: 1, status: 1 });
 ResearchItemSchema.index(
   { workspaceId: 1, name: 1, market: 1 },
   { partialFilterExpression: { deletedAt: null } },
+);
+
+ResearchItemSchema.index(
+  { workspaceId: 1, sheetRef: 1 },
+  { unique: true, partialFilterExpression: { sheetRef: { $type: "string" } } },
 );
 
 export type ResearchItemDoc = mongoose.InferSchemaType<

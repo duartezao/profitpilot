@@ -4,55 +4,26 @@ import { PesquisaClient } from "./pesquisa-client";
 import { getCurrentUser } from "@/lib/auth";
 import { roleRank } from "@/lib/rbac";
 import { listResearchItems } from "@/lib/research";
-import type { ResearchKind, ResearchStatus } from "@/lib/research-types";
+import { getSheetState } from "@/lib/research-sheet/sync";
 
 export const metadata: Metadata = {
   title: "Pesquisa PR · ProfitPilot",
 };
 
-export default async function PesquisaPage({
-  searchParams,
-}: {
-  searchParams: Promise<{
-    q?: string;
-    kind?: string;
-    status?: string;
-  }>;
-}) {
+export const dynamic = "force-dynamic";
+
+export default async function PesquisaPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const sp = await searchParams;
-  const kind =
-    sp.kind === "product" || sp.kind === "collection"
-      ? (sp.kind as ResearchKind)
-      : "all";
-  const status = (
-    [
-      "new",
-      "shortlist",
-      "testing",
-      "winner",
-      "rejected",
-    ] as ResearchStatus[]
-  ).includes(sp.status as ResearchStatus)
-    ? (sp.status as ResearchStatus)
-    : "all";
-
-  const rows = await listResearchItems(user, {
-    q: sp.q,
-    kind,
-    status,
-  });
-  const canEdit = roleRank(user.role) >= roleRank("editor");
+  const [rows, sheet] = await Promise.all([listResearchItems(user), getSheetState(user.workspaceId)]);
 
   return (
     <PesquisaClient
       rows={rows}
-      canEdit={canEdit}
-      initialQ={sp.q ?? ""}
-      initialKind={kind}
-      initialStatus={status}
+      sheet={sheet}
+      canEdit={roleRank(user.role) >= roleRank("editor")}
+      canLink={roleRank(user.role) >= roleRank("admin")}
     />
   );
 }
